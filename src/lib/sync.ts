@@ -1,0 +1,655 @@
+import { sb, supabaseConfigError } from './supabase'
+import { defaultSettings, useStore } from '../store'
+import type { Bill, Product, Settings } from '../types'
+
+let initialized = false
+let started = false
+let applyingRemote = false
+let syncRunning = false
+let pendingFlushAfterRun = false
+let flushTimer: ReturnType<typeof setTimeout> | undefined
+
+// Accumulated dirty queues — ensures rapid updates within the debounce window
+// are never dropped and deleted records are propagated to Supabase.
+const dirtyProductIds = new Set<string>()
+const deletedProductIds = new Set<string>()
+const dirtyBillIds = new Set<string>()
+const deletedBillIds = new Set<string>()
+let settingsDirty = false
+
+function generateUuid(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID()
+  }
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    const bytes = new Uint8Array(16)
+    crypto.getRandomValues(bytes)
+    bytes[6] = (bytes[6] & 0x0f) | 0x40
+    bytes[8] = (bytes[8] & 0x3f) | 0x80
+    const hex = [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('')
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0
+    return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16)
+  })
+}
+
+const safeNum = (v: unknown, fallback = 0) => {
+  const n = Number(v)
+  return Number.isFinite(n) ? n : fallback
+}
+
+// tenant id — unique per shop install; generated lazily after IDB hydration
+export function ensureShopId(): string {
+  let id = useStore.getState().settings.shopId.trim()
+  if (!id) {
+    id = generateUuid()
+    applyingRemote = true
+    try {
+      useStore.getState().updateSettings({ shopId: id })
+    } finally {
+      applyingRemote = false
+    }
+  }
+  return id
+}
+
+function sameProduct(a: Product, b: Product): boolean {
+  return (
+    a.id === b.id &&
+    a.name === b.name &&
+    a.barcode === b.barcode &&
+    a.price === b.price &&
+    a.cost === b.cost &&
+    a.unit === b.unit &&
+    a.active === b.active
+  )
+}
+
+const productRow = (p: Product, sid: string, now: string) => ({
+  id: p.id,
+  shop_id: sid,
+  name: p.name,
+  barcode: p.barcode || null,
+  price: safeNum(p.price),
+  cost: safeNum(p.cost),
+  unit: p.unit,
+  active: p.active !== false,
+  updated_at: now,
+})
+
+const billRow = (b: Bill, sid: string, now: string) => ({
+  id: b.id,
+  shop_id: sid,
+  no: Math.max(1, Math.floor(safeNum(b.no, 1))),
+  date: b.date,
+  items: b.items,
+  subtotal: safeNum(b.subtotal),
+  discount_type: b.discountType,
+  discount_value: safeNum(b.discountValue),
+  discount_amount: safeNum(b.discountAmount),
+  total: safeNum(b.total),
+  pay_method: b.payMethod,
+  customer: b.customer ?? null,
+  updated_at: now,
+})
+
+function formatSupabaseError(err: unknown): string {
+  if (!err) return 'Unknown Supabase sync error.'
+  const obj = err as { code?: string; message?: string; status?: number }
+  const msg = obj.message || (err instanceof Error ? err.message : String(err))
+  const lower = msg.toLowerCase()
+  if (lower.includes('failed to fetch') || lower.includes('networkerror') || lower.includes('load failed')) {
+    return 'Offline or cannot reach Supabase. Changes are saved locally and will sync when online.'
+  }
+  if (obj.code === '42501' || lower.includes('row-level security') || lower.includes('permission denied')) {
+    return `Supabase permission denied (RLS): ${msg}`
+  }
+  if (obj.code === '42P01' || lower.includes('does not exist')) {
+    return 'Supabase tables are missing. Apply supabase/migrations/0001_init.sql to your database.'
+  }
+  if (obj.status === 401 || obj.code === 'PGRST301' || lower.includes('invalid api key') || lower.includes('jwt')) {
+    return 'Supabase rejected the API key. Check VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.'
+  }
+  return `Cloud sync error: ${msg}`
+}
+
+function clearPendingQueues() {
+  dirtyProductIds.clear()
+  deletedProductIds.clear()
+  dirtyBillIds.clear()
+  deletedBillIds.clear()
+  settingsDirty = false
+}
+
+function hasPendingWork(): boolean {
+  return (
+    dirtyProductIds.size > 0 ||
+    deletedProductIds.size > 0 ||
+    dirtyBillIds.size > 0 ||
+    deletedBillIds.size > 0 ||
+    settingsDirty
+  )
+}
+
+function scheduleFlush(delayMs = 800) {
+  if (!sb) return
+  if (flushTimer) clearTimeout(flushTimer)
+  flushTimer = setTimeout(() => {
+    flushTimer = undefined
+    void flushPending()
+  }, delayMs)
+}
+
+export async function flushPending(): Promise<boolean> {
+  if (!sb) return false
+  const state = useStore.getState()
+  if (state.demoMode) {
+    useStore.getState().setSyncState({ syncStatus: 'paused', syncError: null })
+    return true
+  }
+  if (!hasPendingWork()) return true
+  if (syncRunning) {
+    pendingFlushAfterRun = true
+    return true
+  }
+
+  syncRunning = true
+  useStore.getState().setSyncState({ syncStatus: 'syncing', syncError: null })
+
+  // Snapshot and clear queues before async work so concurrent edits are queued cleanly
+  const prodUpsertIds = [...dirtyProductIds]
+  const prodDeleteIds = [...deletedProductIds]
+  const billUpsertIds = [...dirtyBillIds]
+  const billDeleteIds = [...deletedBillIds]
+  const pushSettings = settingsDirty
+
+  dirtyProductIds.clear()
+  deletedProductIds.clear()
+  dirtyBillIds.clear()
+  deletedBillIds.clear()
+  settingsDirty = false
+
+  try {
+    const sid = ensureShopId()
+    const cur = useStore.getState()
+    const now = new Date().toISOString()
+    const prodById = new Map(cur.products.map((p) => [p.id, p]))
+    const billById = new Map(cur.bills.map((b) => [b.id, b]))
+
+    const prodsToUpsert = prodUpsertIds
+      .map((id) => prodById.get(id))
+      .filter((p): p is Product => Boolean(p))
+      .map((p) => productRow(p, sid, now))
+
+    const billsToUpsert = billUpsertIds
+      .map((id) => billById.get(id))
+      .filter((b): b is Bill => Boolean(b))
+      .map((b) => billRow(b, sid, now))
+
+    const ops: PromiseLike<{ error: unknown }>[] = []
+    if (prodsToUpsert.length) {
+      ops.push(sb.from('products').upsert(prodsToUpsert, { onConflict: 'shop_id,id' }))
+    }
+    if (prodDeleteIds.length) {
+      ops.push(sb.from('products').delete().eq('shop_id', sid).in('id', prodDeleteIds))
+    }
+    if (billsToUpsert.length) {
+      ops.push(sb.from('bills').upsert(billsToUpsert, { onConflict: 'shop_id,id' }))
+    }
+    if (billDeleteIds.length) {
+      ops.push(sb.from('bills').delete().eq('shop_id', sid).in('id', billDeleteIds))
+    }
+    if (pushSettings) {
+      ops.push(
+        sb.from('settings').upsert(
+          { shop_id: sid, data: cur.settings, updated_at: now },
+          { onConflict: 'shop_id' },
+        ),
+      )
+    }
+
+    const results = await Promise.all(ops)
+    for (const res of results) {
+      if (res.error) throw res.error
+    }
+
+    useStore.getState().setSyncState({
+      syncStatus: 'synced',
+      syncError: null,
+      lastSyncedAt: now,
+    })
+    return true
+  } catch (err) {
+    // Re-queue failed items so the next retry or reconnect pushes them without data loss
+    for (const id of prodUpsertIds) if (!deletedProductIds.has(id)) dirtyProductIds.add(id)
+    for (const id of prodDeleteIds) if (!dirtyProductIds.has(id)) deletedProductIds.add(id)
+    for (const id of billUpsertIds) if (!deletedBillIds.has(id)) dirtyBillIds.add(id)
+    for (const id of billDeleteIds) if (!dirtyBillIds.has(id)) deletedBillIds.add(id)
+    if (pushSettings) settingsDirty = true
+
+    const message = formatSupabaseError(err)
+    console.warn('hisabok sync push failed:', err)
+    useStore.getState().setSyncState({ syncStatus: 'error', syncError: message })
+    return false
+  } finally {
+    syncRunning = false
+    if (pendingFlushAfterRun) {
+      pendingFlushAfterRun = false
+      scheduleFlush(200)
+    }
+  }
+}
+
+function mapRemoteProduct(r: Record<string, unknown>): Product {
+  return {
+    id: String(r.id),
+    name: String(r.name ?? ''),
+    barcode: r.barcode ? String(r.barcode) : '',
+    price: safeNum(r.price),
+    cost: safeNum(r.cost),
+    unit: (r.unit as Product['unit']) || 'piece',
+    active: r.active !== false,
+  }
+}
+
+function mapRemoteBill(r: Record<string, unknown>): Bill {
+  return {
+    id: String(r.id),
+    no: Math.max(1, Math.floor(safeNum(r.no, 1))),
+    date: String(r.date),
+    items: Array.isArray(r.items) ? (r.items as Bill['items']) : [],
+    subtotal: safeNum(r.subtotal),
+    discountType: (r.discount_type as Bill['discountType']) || 'none',
+    discountValue: safeNum(r.discount_value),
+    discountAmount: safeNum(r.discount_amount),
+    total: safeNum(r.total),
+    payMethod: (r.pay_method as Bill['payMethod']) || 'cash',
+    customer: r.customer ? String(r.customer) : undefined,
+  }
+}
+
+export async function syncNow(): Promise<{ ok: boolean; error?: string }> {
+  if (!sb) {
+    if (supabaseConfigError) {
+      useStore.getState().setSyncState({ syncStatus: 'error', syncError: supabaseConfigError })
+      return { ok: false, error: supabaseConfigError }
+    }
+    useStore.getState().setSyncState({ syncStatus: 'disabled', syncError: null })
+    return { ok: false, error: 'Supabase is not configured.' }
+  }
+
+  if (useStore.getState().demoMode) {
+    useStore.getState().setSyncState({ syncStatus: 'paused', syncError: null })
+    return { ok: true }
+  }
+
+  if (syncRunning) return { ok: true }
+  syncRunning = true
+  useStore.getState().setSyncState({ syncStatus: 'syncing', syncError: null })
+
+  try {
+    const sid = ensureShopId()
+    const [prodRes, billRes, setRes] = await Promise.all([
+      sb.from('products').select('*').eq('shop_id', sid),
+      sb.from('bills').select('*').eq('shop_id', sid).order('no', { ascending: false }).limit(2000),
+      sb.from('settings').select('data').eq('shop_id', sid).maybeSingle(),
+    ])
+    if (prodRes.error) throw prodRes.error
+    if (billRes.error) throw billRes.error
+    if (setRes.error) throw setRes.error
+
+    const remoteProds = (prodRes.data ?? []).map((r) => mapRemoteProduct(r as Record<string, unknown>))
+    const remoteBills = (billRes.data ?? []).map((r) => mapRemoteBill(r as Record<string, unknown>))
+    const remoteSettings = (setRes.data?.data as Partial<Settings> | undefined) ?? undefined
+
+    const s = useStore.getState()
+    const remoteProdById = new Map(remoteProds.map((p) => [p.id, p]))
+    const localProdIds = new Set(s.products.map((p) => p.id))
+
+    // Merge remote products: add remote-only (unless locally deleted) and adopt remote
+    // edits for items that aren't locally dirty.
+    let prodsChanged = false
+    const mergedProds: Product[] = s.products.map((local) => {
+      const remote = remoteProdById.get(local.id)
+      if (remote && !dirtyProductIds.has(local.id) && !sameProduct(local, remote)) {
+        prodsChanged = true
+        return remote
+      }
+      return local
+    })
+    for (const rp of remoteProds) {
+      if (!localProdIds.has(rp.id) && !deletedProductIds.has(rp.id)) {
+        mergedProds.push(rp)
+        prodsChanged = true
+      }
+    }
+
+    const localBillIds = new Set(s.bills.map((b) => b.id))
+    const remoteOnlyBills = remoteBills.filter((rb) => !localBillIds.has(rb.id) && !deletedBillIds.has(rb.id))
+
+    let mergedSettings: Settings | null = null
+    if (remoteSettings && !settingsDirty) {
+      const cur = s.settings
+      const next: Settings = { ...cur }
+      let changed = false
+      for (const k of Object.keys(cur) as (keyof Settings)[]) {
+        if (k === 'shopId') continue
+        const rv = remoteSettings[k]
+        const lv = cur[k]
+        const empty = lv === '' || lv === undefined || (k === 'shopName' && lv === 'My Shop')
+        if (empty && rv !== undefined && rv !== '') {
+          ;(next as unknown as Record<string, unknown>)[k] = rv
+          changed = true
+        }
+      }
+      if (changed) mergedSettings = next
+    }
+
+    if (prodsChanged || remoteOnlyBills.length > 0 || mergedSettings) {
+      applyingRemote = true
+      try {
+        const patch: Partial<ReturnType<typeof useStore.getState>> = {}
+        if (prodsChanged) patch.products = mergedProds
+        if (remoteOnlyBills.length > 0) {
+          const allBills = [...s.bills, ...remoteOnlyBills].sort((a, b) => b.no - a.no)
+          const maxNo = allBills.reduce((m, b) => Math.max(m, b.no), 0)
+          patch.bills = allBills
+          patch.billSeq = Math.max(s.billSeq, maxNo + 1)
+        }
+        if (mergedSettings) patch.settings = mergedSettings
+        useStore.setState(patch)
+      } finally {
+        applyingRemote = false
+      }
+    }
+
+    // Push local-only + pending dirty changes and deletes up to Supabase
+    const afterMerge = useStore.getState()
+    const now = new Date().toISOString()
+    const remoteBillIds = new Set(remoteBills.map((b) => b.id))
+
+    const prodIdsToPush = new Set<string>(dirtyProductIds)
+    for (const p of afterMerge.products) {
+      if (!remoteProdById.has(p.id)) prodIdsToPush.add(p.id)
+    }
+    const billIdsToPush = new Set<string>(dirtyBillIds)
+    for (const b of afterMerge.bills) {
+      if (!remoteBillIds.has(b.id)) billIdsToPush.add(b.id)
+    }
+
+    const prodsToPush = afterMerge.products
+      .filter((p) => prodIdsToPush.has(p.id))
+      .map((p) => productRow(p, sid, now))
+    const billsToPush = afterMerge.bills
+      .filter((b) => billIdsToPush.has(b.id))
+      .map((b) => billRow(b, sid, now))
+    const prodDeletes = [...deletedProductIds]
+    const billDeletes = [...deletedBillIds]
+    const shouldPushSettings = settingsDirty || !setRes.data
+
+    const ops: PromiseLike<{ error: unknown }>[] = []
+    if (prodsToPush.length) {
+      ops.push(sb.from('products').upsert(prodsToPush, { onConflict: 'shop_id,id' }))
+    }
+    if (prodDeletes.length) {
+      ops.push(sb.from('products').delete().eq('shop_id', sid).in('id', prodDeletes))
+    }
+    if (billsToPush.length) {
+      ops.push(sb.from('bills').upsert(billsToPush, { onConflict: 'shop_id,id' }))
+    }
+    if (billDeletes.length) {
+      ops.push(sb.from('bills').delete().eq('shop_id', sid).in('id', billDeletes))
+    }
+    if (shouldPushSettings) {
+      ops.push(
+        sb.from('settings').upsert(
+          { shop_id: sid, data: afterMerge.settings, updated_at: now },
+          { onConflict: 'shop_id' },
+        ),
+      )
+    }
+
+    const pushResults = await Promise.all(ops)
+    for (const res of pushResults) {
+      if (res.error) throw res.error
+    }
+
+    clearPendingQueues()
+    useStore.getState().setSyncState({
+      syncStatus: 'synced',
+      syncError: null,
+      lastSyncedAt: now,
+    })
+    return { ok: true }
+  } catch (err) {
+    const message = formatSupabaseError(err)
+    console.warn('hisabok sync failed:', err)
+    useStore.getState().setSyncState({ syncStatus: 'error', syncError: message })
+    return { ok: false, error: message }
+  } finally {
+    syncRunning = false
+    if (pendingFlushAfterRun) {
+      pendingFlushAfterRun = false
+      scheduleFlush(200)
+    }
+  }
+}
+
+export async function switchShopId(rawId: string): Promise<{ ok: boolean; error?: string }> {
+  const nextId = rawId.trim()
+  if (!nextId) return { ok: false, error: 'Enter a valid Shop ID.' }
+  if (!sb) {
+    useStore.getState().updateSettings({ shopId: nextId })
+    return { ok: true }
+  }
+
+  useStore.getState().setSyncState({ syncStatus: 'syncing', syncError: null })
+  try {
+    const [prodRes, billRes, setRes] = await Promise.all([
+      sb.from('products').select('*').eq('shop_id', nextId),
+      sb.from('bills').select('*').eq('shop_id', nextId).order('no', { ascending: false }).limit(2000),
+      sb.from('settings').select('data').eq('shop_id', nextId).maybeSingle(),
+    ])
+    if (prodRes.error) throw prodRes.error
+    if (billRes.error) throw billRes.error
+    if (setRes.error) throw setRes.error
+
+    const remoteProds = (prodRes.data ?? []).map((r) => mapRemoteProduct(r as Record<string, unknown>))
+    const remoteBills = (billRes.data ?? []).map((r) => mapRemoteBill(r as Record<string, unknown>))
+    const remoteSettings = (setRes.data?.data as Partial<Settings> | undefined) ?? undefined
+    const maxNo = remoteBills.reduce((m, b) => Math.max(m, b.no), 0)
+
+    clearPendingQueues()
+    applyingRemote = true
+    try {
+      const curSettings = useStore.getState().settings
+      useStore.setState({
+        products: remoteProds,
+        bills: remoteBills,
+        cart: [],
+        billSeq: maxNo + 1,
+        demoMode: false,
+        preDemo: null,
+        settings: {
+          ...defaultSettings,
+          language: curSettings.language,
+          ...(remoteSettings ?? {}),
+          shopId: nextId,
+        },
+      })
+    } finally {
+      applyingRemote = false
+    }
+
+    useStore.getState().setSyncState({
+      syncStatus: 'synced',
+      syncError: null,
+      lastSyncedAt: new Date().toISOString(),
+    })
+    return { ok: true }
+  } catch (err) {
+    const message = formatSupabaseError(err)
+    useStore.getState().setSyncState({ syncStatus: 'error', syncError: message })
+    return { ok: false, error: message }
+  }
+}
+
+export async function resetShopData(): Promise<{ ok: boolean; error?: string }> {
+  const sid = useStore.getState().settings.shopId
+  const wasDemo = useStore.getState().demoMode
+  const remoteRes = wasDemo ? { ok: true } : await clearRemoteShopData(sid)
+  applyingRemote = true
+  try {
+    useStore.getState().resetAll()
+  } finally {
+    applyingRemote = false
+  }
+  clearPendingQueues()
+  return remoteRes
+}
+
+export async function clearRemoteShopData(targetShopId?: string): Promise<{ ok: boolean; error?: string }> {
+  clearPendingQueues()
+  if (flushTimer) {
+    clearTimeout(flushTimer)
+    flushTimer = undefined
+  }
+  if (!sb) return { ok: true }
+  const sid = (targetShopId ?? useStore.getState().settings.shopId).trim()
+  if (!sid) return { ok: true }
+
+  try {
+    const results = await Promise.all([
+      sb.from('products').delete().eq('shop_id', sid),
+      sb.from('bills').delete().eq('shop_id', sid),
+      sb.from('settings').delete().eq('shop_id', sid),
+    ])
+    for (const res of results) {
+      if (res.error) throw res.error
+    }
+    return { ok: true }
+  } catch (err) {
+    const message = formatSupabaseError(err)
+    useStore.getState().setSyncState({ syncStatus: 'error', syncError: message })
+    return { ok: false, error: message }
+  }
+}
+
+function startAfterHydration() {
+  if (started) return
+  started = true
+
+  if (supabaseConfigError) {
+    useStore.getState().setSyncState({ syncStatus: 'error', syncError: supabaseConfigError })
+    return
+  }
+  if (!sb) {
+    useStore.getState().setSyncState({ syncStatus: 'disabled', syncError: null })
+    return
+  }
+
+  // Track incremental changes cleanly after hydration has settled
+  useStore.subscribe((state, prev) => {
+    if (applyingRemote) return
+
+    // Entering or staying in demo mode: never push demo records to Supabase
+    if (state.demoMode) {
+      if (!prev.demoMode) {
+        if (flushTimer) {
+          clearTimeout(flushTimer)
+          flushTimer = undefined
+        }
+        clearPendingQueues()
+        useStore.getState().setSyncState({ syncStatus: 'paused', syncError: null })
+      }
+      return
+    }
+
+    // Exiting demo mode: discard demo diffs and sync real shop cleanly
+    if (prev.demoMode && !state.demoMode) {
+      clearPendingQueues()
+      void syncNow()
+      return
+    }
+
+    let touched = false
+
+    if (state.products !== prev.products) {
+      const prevMap = new Map(prev.products.map((p) => [p.id, p]))
+      const currIds = new Set<string>()
+      for (const p of state.products) {
+        currIds.add(p.id)
+        const old = prevMap.get(p.id)
+        if (!old || !sameProduct(p, old)) {
+          dirtyProductIds.add(p.id)
+          deletedProductIds.delete(p.id)
+          touched = true
+        }
+      }
+      for (const old of prev.products) {
+        if (!currIds.has(old.id)) {
+          deletedProductIds.add(old.id)
+          dirtyProductIds.delete(old.id)
+          touched = true
+        }
+      }
+    }
+
+    if (state.bills !== prev.bills) {
+      const prevIds = new Set(prev.bills.map((b) => b.id))
+      const currIds = new Set<string>()
+      for (const b of state.bills) {
+        currIds.add(b.id)
+        if (!prevIds.has(b.id)) {
+          dirtyBillIds.add(b.id)
+          deletedBillIds.delete(b.id)
+          touched = true
+        }
+      }
+      for (const old of prev.bills) {
+        if (!currIds.has(old.id)) {
+          deletedBillIds.add(old.id)
+          dirtyBillIds.delete(old.id)
+          touched = true
+        }
+      }
+    }
+
+    if (state.settings !== prev.settings) {
+      settingsDirty = true
+      touched = true
+    }
+
+    if (touched) scheduleFlush(800)
+  })
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('online', () => {
+      if (!useStore.getState().demoMode) {
+        void (hasPendingWork() ? flushPending() : syncNow())
+      }
+    })
+  }
+
+  if (useStore.getState().demoMode) {
+    useStore.getState().setSyncState({ syncStatus: 'paused', syncError: null })
+  } else {
+    void syncNow()
+  }
+}
+
+export function initSync() {
+  if (initialized) return
+  initialized = true
+
+  if (useStore.persist.hasHydrated()) {
+    startAfterHydration()
+  } else {
+    const unsub = useStore.persist.onFinishHydration(() => {
+      unsub()
+      startAfterHydration()
+    })
+  }
+}

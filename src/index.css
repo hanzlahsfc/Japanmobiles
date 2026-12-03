@@ -1,0 +1,176 @@
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Noto+Naskh+Arabic:wght@400;500;600;700&display=swap');
+@import "tailwindcss";
+
+@theme {
+  /* Check-In design language: soft canvas, ink text, teal brand, lime accent, pastels */
+  --color-primary: #17807d;
+  --color-primary-dark: #0f5f5d;
+  --color-secondary: #14161a;
+  --color-accent: #d4f56b;
+  --color-accent-dark: #b8e04a;
+  --color-accent-ink: #14161a;
+  --color-pastel-butter: #f6e7a1;
+  --color-pastel-lavender: #c9c3f5;
+  --color-pastel-mint: #92e2b3;
+  --color-pastel-sky: #a9c8fa;
+  --color-success: #17807d;
+  --color-background: #f2f4f4;
+  --color-foreground: #14161a;
+  --color-card: #ffffff;
+  --color-muted: #f3f5f6;
+  --color-muted-foreground: #636b76;
+  --color-border: #e3e6e8;
+  --color-border-strong: #d7dbdf;
+  --color-destructive: #e11d48;
+  --color-ring: #d4f56b;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Naskh Arabic", sans-serif;
+}
+
+:root {
+  --spring: cubic-bezier(0.32, 0.72, 0, 1);
+  --bubble: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+html {
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  background: var(--color-background);
+  color: var(--color-foreground);
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
+}
+
+::selection {
+  background: var(--color-accent);
+  color: var(--color-accent-ink);
+}
+
+/* Apple-bubble press physics (from checkin.thekhubaib.me) */
+button, [role="button"], a, select, input[type="checkbox"] {
+  transition: transform 150ms var(--bubble), opacity 150ms ease,
+    background-color 150ms ease, border-color 150ms ease;
+}
+button:active:not(:disabled), [role="button"]:active {
+  transform: scale(0.96);
+}
+button:disabled { opacity: 0.45; }
+
+/* iOS grouped-card feel */
+.card-ios {
+  background: var(--color-card);
+  border: 1px solid var(--color-border);
+  border-radius: 20px;
+  box-shadow: 0 1px 2px rgba(20,22,26,0.04), 0 8px 24px rgba(20,22,26,0.05);
+}
+
+/* Decorative gradient blob (pure radial gradient avoids expensive blur repaints on scroll) */
+.blob {
+  position: absolute;
+  border-radius: 9999px;
+  pointer-events: none;
+}
+.blob-lime-mint {
+  background: radial-gradient(circle, rgba(212,245,107,0.38) 0%, rgba(146,226,179,0.22) 45%, transparent 72%);
+}
+
+/* Thermal receipt print */
+@media print {
+  body * { visibility: hidden; }
+  #receipt-print, #receipt-print * { visibility: visible; }
+  #receipt-print {
+    position: absolute;
+    inset: 0;
+    width: 80mm;
+    margin: 0;
+    padding: 4mm;
+    font-family: "Courier New", monospace;
+    font-size: 12px;
+    color: #000;
+    background: #fff;
+  }
+  #receipt-print table { width: 100%; border-collapse: collapse; }
+  #receipt-print td, #receipt-print th { padding: 1px 0; vertical-align: top; }
+  .no-print { display: none !important; }
+}
+
+@media screen {
+  #receipt-print { display: none; }
+}
+
+/* Barcode label print */
+@media print {
+  body.label-print #root { display: none; }
+  body.label-print #label-print,
+  body.label-print #label-print * { visibility: visible; }
+  body.label-print #label-print {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 2mm;
+    padding: 4mm;
+    background: #fff;
+  }
+  #label-print .label {
+    border: 1.5px solid #14161a;
+    border-radius: 2mm;
+    padding: 2mm;
+    text-align: center;
+    page-break-inside: avoid;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  #label-print .label.small { width: 38mm; height: 25mm; }
+  #label-print .label.medium { width: 50mm; height: 32mm; }
+  #label-print .lname { font-size: 9px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #label-print .lprice-big { font-size: 13px; font-weight: 800; color: #17807d; }
+  #label-print .label.medium .lprice-big { font-size: 16px; }
+  #label-print svg { max-width: 100%; }
+  #label-print .lunit { font-size: 8px; color: #636b76; }
+}
+@media screen {
+  #label-print { display: none; }
+}
+
+/* Spring animations */
+@keyframes pop-in {
+  0% { transform: scale(0.92); opacity: 0; }
+  100% { transform: scale(1); opacity: 1; }
+}
+.animate-pop { animation: pop-in 200ms var(--bubble); }
+
+@keyframes slide-up {
+  0% { transform: translateY(100%); }
+  100% { transform: translateY(0); }
+}
+.animate-slide-up { animation: slide-up 240ms var(--spring); }
+
+@keyframes fade-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.animate-fade { animation: fade-in 160ms ease-out; }
+
+@keyframes toast-in {
+  0% { transform: translateY(12px) scale(0.95); opacity: 0; }
+  100% { transform: translateY(0) scale(1); opacity: 1; }
+}
+.animate-toast { animation: toast-in 220ms var(--bubble); }
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-pop, .animate-slide-up, .animate-fade, .animate-toast { animation: none; }
+  button, [role="button"], a { transition: none; }
+}
+
+/* skeleton shimmer */
+@keyframes shimmer { 0% { background-position: -400px 0 } 100% { background-position: 400px 0 } }
+.skeleton {
+  background: linear-gradient(90deg, #eceef0 25%, #f5f6f7 50%, #eceef0 75%);
+  background-size: 800px 100%;
+  animation: shimmer 1.4s infinite linear;
+  border-radius: 12px;
+}

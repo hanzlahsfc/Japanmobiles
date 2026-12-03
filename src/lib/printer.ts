@@ -1,0 +1,38 @@
+import { btConnected, btSendRaw } from './blepos'
+import { printerConnected, printLines, usbSendRaw } from './escpos'
+import { useStore } from '../store'
+import type { Settings } from '../types'
+
+export function anyPrinterConnected() {
+  return btConnected() || printerConnected()
+}
+
+function transportFor(kind: 'receipt' | 'label', s: Settings): '' | 'usb' | 'bt' {
+  const t = kind === 'receipt' ? s.receiptTransport : s.labelTransport
+  if (t === 'usb' && printerConnected()) return 'usb'
+  if (t === 'bt' && btConnected()) return 'bt'
+  // fallback: whichever is connected
+  if (printerConnected()) return 'usb'
+  if (btConnected()) return 'bt'
+  return ''
+}
+
+export async function printReceiptLines(lines: string[]): Promise<void> {
+  const tr = transportFor('receipt', useStore.getState().settings)
+  if (tr === 'bt') return btPrintLinesFallback(lines)
+  if (tr === 'usb') return printLines(lines)
+  throw new Error('No printer connected')
+}
+
+async function btPrintLinesFallback(lines: string[]) {
+  const enc = new TextEncoder()
+  const body = new Uint8Array([0x1b, 0x40, ...enc.encode(lines.join('\n') + '\n\n\n'), 0x1d, 0x56, 0x42, 0x00])
+  return btSendRaw(body)
+}
+
+export async function sendRawTo(kind: 'receipt' | 'label', data: Uint8Array): Promise<void> {
+  const tr = transportFor(kind, useStore.getState().settings)
+  if (tr === 'bt') return btSendRaw(data)
+  if (tr === 'usb') return usbSendRaw(data)
+  throw new Error('No printer connected for ' + kind)
+}

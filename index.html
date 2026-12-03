@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#17807d" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <title>Hisabok · حسابوک</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script>
+      // catches even module-load crashes before React mounts
+      window.addEventListener('error', function (e) {
+        var el = document.getElementById('root')
+        if (el && !el.hasChildNodes()) {
+          el.innerHTML = '<div style="padding:24px;font-family:sans-serif"><h2>Something went wrong</h2><pre style="white-space:pre-wrap;color:#b91c1c">' + String(e.message) + '\n' + String((e.error && e.error.stack) || '') + '</pre></div>'
+        }
+      })
+      window.addEventListener('unhandledrejection', function (e) {
+        console.error('unhandled rejection', e.reason)
+      })
+    </script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
