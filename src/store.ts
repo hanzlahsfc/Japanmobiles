@@ -65,7 +65,7 @@ export const defaultSettings: Settings = {
   phone: '',
   address: '',
   footer: 'Thank you! / شکریہ',
-  labelSize: 'small',
+  labelSize: 'medium',
   labelShowPrice: true,
   receiptShowLogo: true,
   upiId: '',

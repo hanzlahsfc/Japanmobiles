@@ -10,7 +10,7 @@ function Splash() {
             <path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M8 7h8M8 11h8M8 15h5"/>
           </svg>
         </div>
-        <div className="text-white/80 text-sm font-bold tracking-wide">Hisabok · حسابوک</div>
+        <div className="text-white/80 text-sm font-bold tracking-wide">Japan Mobiles &amp; Accessories</div>
       </div>
     </div>
   )

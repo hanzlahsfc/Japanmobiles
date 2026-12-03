@@ -21,22 +21,33 @@ window.addEventListener('unhandledrejection', (e) => {
 
 // Register SW at module level — must run even if React crashes, otherwise
 // a broken deploy can never self-update and users stay white-screened forever.
-const updateSW = registerSW({
-  onNeedRefresh: () => {
-    // apply the waiting SW once; guard against reload loops
-    if (sessionStorage.getItem('sw-reloaded')) return
-    sessionStorage.setItem('sw-reloaded', '1')
-    window.location.reload()
-  },
-  onRegisteredSW: (_url, r) => {
-    r?.update()
-    const onVis = () => document.visibilityState === 'visible' && r?.update()
-    document.addEventListener('visibilitychange', onVis)
+function showUpdate() {
+  if (document.getElementById('app-update')) return
+  const button = document.createElement('button')
+  button.id = 'app-update'
+  button.type = 'button'
+  button.className = 'fixed top-3 left-1/2 -translate-x-1/2 z-[100] rounded-xl px-4 py-3 bg-primary text-white shadow-lg'
+  button.textContent = document.documentElement.lang === 'ur' ? 'نیا ورژن دستیاب ہے۔ اپ ڈیٹ کریں' : 'New version available · Update now'
+  button.onclick = () => window.location.reload()
+  document.body.append(button)
+}
+
+registerSW({
+  immediate: true,
+  onNeedReload: showUpdate,
+  onRegisteredSW: (_url, registration) => {
+    if (!registration) return
+    const check = () => {
+      if (navigator.onLine && document.visibilityState === 'visible') {
+        void registration.update().catch(() => { /* Retry on reconnect or foreground. */ })
+      }
+    }
+    check()
+    document.addEventListener('visibilitychange', check)
+    window.addEventListener('online', check)
+    window.setInterval(check, 60 * 60 * 1000)
   },
 })
-void updateSW
-// clear the reload guard shortly after a successful boot so future updates work
-setTimeout(() => sessionStorage.removeItem('sw-reloaded'), 10000)
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -92,15 +92,15 @@ export function billHtml(bill: Bill, s: Settings) {
     .map((it) => {
       const detail =
         it.unit === 'rupees'
-          ? `${cur} ${it.qty}`
-          : `${it.qty} ${escapeHtml(unitLabel(it.unit, lang))} × ${cur} ${it.price}`
+          ? `${cur} ${escapeHtml(String(it.qty))}`
+          : `${escapeHtml(String(it.qty))} ${escapeHtml(unitLabel(it.unit, lang))} × ${cur} ${escapeHtml(String(it.price))}`
       return `<tr>
         <td>${escapeHtml(stripEmoji(it.name))}<br/><span style="font-size:10px">${detail}</span></td>
-        <td style="text-align:right;white-space:nowrap">${cur} ${it.amount}</td>
+        <td style="text-align:right;white-space:nowrap">${cur} ${escapeHtml(String(it.amount))}</td>
       </tr>`
     })
     .join('')
-  const dv = bill.discountType === 'pct' ? `${bill.discountValue}%` : `${cur} ${bill.discountValue}`
+  const dv = bill.discountType === 'pct' ? `${escapeHtml(String(bill.discountValue))}%` : `${cur} ${escapeHtml(String(bill.discountValue))}`
   const logo = s.receiptShowLogo && s.shopLogo ? `<img src="${escapeHtml(s.shopLogo)}" style="display:block;margin:0 auto;max-width:120px;max-height:60px" alt=""/>` : ''
   return `<div dir="${lang === 'ur' ? 'rtl' : 'ltr'}" style="font-family:monospace">
     ${logo}
@@ -108,14 +108,14 @@ export function billHtml(bill: Bill, s: Settings) {
     ${s.phone ? `<div style="text-align:center">${escapeHtml(s.phone)}</div>` : ''}
     ${s.address ? `<div style="text-align:center">${escapeHtml(s.address)}</div>` : ''}
     <hr/>
-    <div>${escapeHtml(d.billNo)} ${bill.no} · ${escapeHtml(formatBillDate(bill.date))}</div>
+    <div>${escapeHtml(d.billNo)} ${escapeHtml(String(bill.no))} · ${escapeHtml(formatBillDate(bill.date))}</div>
     ${bill.customer ? `<div>${escapeHtml(d.customer)}: ${escapeHtml(bill.customer)}</div>` : ''}
     <table>${rows}</table>
     <hr/>
     <table>
-      <tr><td>${escapeHtml(d.subtotal)}</td><td style="text-align:right">${cur} ${bill.subtotal}</td></tr>
-      ${bill.discountAmount > 0 ? `<tr><td>${escapeHtml(d.discount)} (${dv})</td><td style="text-align:right">-${cur} ${bill.discountAmount}</td></tr>` : ''}
-      <tr><td><b>${escapeHtml(d.total)}</b></td><td style="text-align:right"><b>${cur} ${bill.total}</b></td></tr>
+      <tr><td>${escapeHtml(d.subtotal)}</td><td style="text-align:right">${cur} ${escapeHtml(String(bill.subtotal))}</td></tr>
+      ${bill.discountAmount > 0 ? `<tr><td>${escapeHtml(d.discount)} (${dv})</td><td style="text-align:right">-${cur} ${escapeHtml(String(bill.discountAmount))}</td></tr>` : ''}
+      <tr><td><b>${escapeHtml(d.total)}</b></td><td style="text-align:right"><b>${cur} ${escapeHtml(String(bill.total))}</b></td></tr>
     </table>
     <hr/>
     <div>Paid: ${escapeHtml(bill.payMethod === 'cash' ? d.payCash : bill.payMethod === 'qr' ? d.payQr : d.payCredit)}</div>

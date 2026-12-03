@@ -106,31 +106,13 @@ button:disabled { opacity: 0.45; }
   body.label-print #label-print,
   body.label-print #label-print * { visibility: visible; }
   body.label-print #label-print {
-    position: absolute;
-    inset: 0;
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 2mm;
-    padding: 4mm;
-    background: #fff;
+    display: block;
+    background: white;
   }
-  #label-print .label {
-    border: 1.5px solid #14161a;
-    border-radius: 2mm;
-    padding: 2mm;
-    text-align: center;
-    page-break-inside: avoid;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-  }
-  #label-print .label.small { width: 38mm; height: 25mm; }
-  #label-print .label.medium { width: 50mm; height: 32mm; }
-  #label-print .lname { font-size: 9px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #label-print .lprice-big { font-size: 13px; font-weight: 800; color: #17807d; }
-  #label-print .label.medium .lprice-big { font-size: 16px; }
-  #label-print svg { max-width: 100%; }
-  #label-print .lunit { font-size: 8px; color: #636b76; }
+  #label-print img { display: block; break-inside: avoid; break-after: page; }
+  #label-print img:last-child { break-after: auto; }
+  #label-print img.small { width: 38mm; height: 25mm; }
+  #label-print img.medium { width: 50mm; height: 30mm; }
 }
 @media screen {
   #label-print { display: none; }

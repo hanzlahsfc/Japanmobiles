@@ -71,6 +71,7 @@ export interface Settings {
   address: string
   footer: string
   // saveable templates
+  tagTemplate?: import('./lib/tag').TagTemplate
   labelSize: 'small' | 'medium'
   labelShowPrice: boolean
   receiptShowLogo: boolean

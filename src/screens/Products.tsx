@@ -8,7 +8,8 @@ import ItemModal, { type ItemForm } from '../components/ItemModal'
 import { renderBarcode, randomBarcode } from '../lib/labels'
 import { printTag } from '../lib/labelpos'
 import { anyPrinterConnected } from '../lib/printer'
-import { stripEmoji, unitLabel, emojiOf } from '../lib/bill'
+import { renderTag } from '../lib/tag'
+import { unitLabel, emojiOf } from '../lib/bill'
 
 const PAGE_SIZE = 24
 
@@ -89,7 +90,6 @@ export default function Products() {
   const deleteProduct = useStore((s) => s.deleteProduct)
   const logBarcodes = useStore((s) => s.logBarcodes)
   const labelSize = settings.labelSize
-  const labelShowPrice = settings.labelShowPrice
 
   const [query, setQuery] = useState('')
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
@@ -97,7 +97,7 @@ export default function Products() {
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [printing, setPrinting] = useState(false)
   const [statusMsg, setStatusMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
-  const [browserPrintItems, setBrowserPrintItems] = useState<Product[]>([])
+  const [browserPrintItems, setBrowserPrintItems] = useState<string[]>([])
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -184,18 +184,19 @@ export default function Products() {
     }))
     if (anyPrinterConnected()) {
       const failures: string[] = []
-      let printedCount = 0
-      for (const p of items) {
+      const printedEntries = []
+      for (const [index, p] of items.entries()) {
         try {
-          await printTag(p, lang, labelSize, labelShowPrice)
-          printedCount++
+          await printTag(renderTag(p, settings))
+          printedEntries.push(logEntries[index])
         } catch (err) {
           failures.push(`${p.name}: ${err instanceof Error ? err.message : String(err)}`)
         }
       }
       setPrinting(false)
       setSelected(new Set())
-      if (printedCount > 0) logBarcodes(logEntries.slice(0, printedCount))
+      const printedCount = printedEntries.length
+      if (printedCount > 0) logBarcodes(printedEntries)
       if (failures.length > 0) {
         setStatusMsg({
           kind: 'err',
@@ -208,8 +209,14 @@ export default function Products() {
     }
 
     // Fallback to browser print sheet (#label-print in index.css) when no direct USB/BT printer is connected
+    try {
+      setBrowserPrintItems(items.map(p => renderTag(p, settings).toDataURL()))
+    } catch (error) {
+      setStatusMsg({ kind: 'err', text: String(error) })
+      setPrinting(false)
+      return
+    }
     logBarcodes(logEntries)
-    setBrowserPrintItems(items)
     setSelected(new Set())
   }
 
@@ -316,18 +323,8 @@ export default function Products() {
       {browserPrintItems.length > 0 &&
         createPortal(
           <div id="label-print">
-            {browserPrintItems.map((p) => (
-              <div key={p.id} className={`label ${labelSize}`}>
-                <div className="lname">{stripEmoji(p.name)}</div>
-                {labelShowPrice && (
-                  <div>
-                    <span className="lprice-big">Rs {p.price}</span>{' '}
-                    <span className="lunit">/{unitLabel(p.unit, lang)}</span>
-                  </div>
-                )}
-                <BarcodeSvg value={p.barcode} height={labelSize === 'small' ? 26 : 36} />
-              </div>
-            ))}
+            <style>{'@media print { @page { size: ' + (labelSize === 'small' ? '38mm 25mm' : '50mm 30mm') + '; margin: 0 } }'}</style>
+            {browserPrintItems.map((src, i) => <img key={i} src={src} alt="" className={labelSize} />)}
           </div>,
           document.body,
         )}

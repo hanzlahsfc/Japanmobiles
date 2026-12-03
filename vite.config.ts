@@ -11,8 +11,8 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       manifest: {
-        name: 'Hisabok — حسابوک',
-        short_name: 'Hisabok',
+        name: 'Japan Mobiles & Accessories',
+        short_name: 'Japan Mobiles',
         description: 'Shop billing, simplified — Urdu/English POS for Pakistan',
         lang: 'ur',
         dir: 'rtl',

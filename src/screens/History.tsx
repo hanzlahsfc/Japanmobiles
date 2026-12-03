@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { useStore } from '../store'
 import { useLang } from '../useLang'
 import type { Bill } from '../types'
-import { formatBillDate, whatsappUrl, unitLabel } from '../lib/bill'
+import { formatBillDate, unitLabel } from '../lib/bill'
 import ReceiptModal from '../components/ReceiptModal'
 
 const PAGE_SIZE = 30
@@ -63,7 +63,7 @@ export default function History() {
                 <div className="flex gap-2 mt-2">
                   <button
                     type="button"
-                    onClick={() => window.open(whatsappUrl(b, settings), '_blank', 'noopener,noreferrer')}
+                    onClick={() => setView(b)}
                     className="flex-1 py-2 rounded-xl bg-[#25D366]/10 text-[#128C4B] text-xs font-bold cursor-pointer"
                   >
                     {t('whatsapp')}

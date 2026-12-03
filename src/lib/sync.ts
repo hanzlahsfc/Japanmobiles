@@ -331,7 +331,8 @@ export async function syncNow(): Promise<{ ok: boolean; error?: string }> {
       const cur = s.settings
       const next: Settings = { ...cur }
       let changed = false
-      for (const k of Object.keys(cur) as (keyof Settings)[]) {
+      const keys = Object.keys({ ...cur, tagTemplate: cur.tagTemplate }) as (keyof Settings)[]
+      for (const k of keys) {
         if (k === 'shopId') continue
         const rv = remoteSettings[k]
         const lv = cur[k]

@@ -1,3 +1,4 @@
+import TagEditor from '../components/TagEditor'
 import { memo, useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { useStore } from '../store'
 import { useLang } from '../useLang'
@@ -341,6 +342,7 @@ export default function SettingsScreen() {
             />
             {t('showPriceOnLabel')}
           </label>
+          <TagEditor />
         </div>
       </section>
 
