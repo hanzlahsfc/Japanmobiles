@@ -2,18 +2,18 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import { useStore } from './store'
 import { useLang } from './useLang'
 import { syncNow } from './lib/sync'
-import Billing from './screens/Billing'
+import Barcodes from './screens/Barcodes'
 import Auth from './screens/Auth'
 import { Skeleton } from './components/Skeleton'
 import type { TKey } from './i18n'
 
-const Products = lazy(() => import('./screens/Products'))
+const Receipts = lazy(() => import('./screens/Receipts'))
 const History = lazy(() => import('./screens/History'))
 const SettingsScreen = lazy(() => import('./screens/Settings'))
 
 const TABS: { id: string; icon: string; key: TKey }[] = [
-  { id: 'billing', icon: 'M3 3h2l2.4 12.4a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 2-1.6L21 7H6', key: 'billing' },
-  { id: 'products', icon: 'M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4', key: 'products' },
+  { id: 'barcodes', icon: 'M3 4v16M7 4v16M10 4v16M15 4v16M18 4v16M21 4v16', key: 'barcodeHistory' },
+  { id: 'receipts', icon: 'M5 3h14v18l-3-2-4 2-4-2-3 2zM8 8h8M8 12h6', key: 'receipts' },
   { id: 'history', icon: 'M12 8v4l3 2m6-2a9 9 0 1 1-18 0 9 9 0 0 1 18 0', key: 'history' },
   { id: 'settings', icon: 'M10.3 4.3a1.7 1.7 0 0 1 3.4 0 1.7 1.7 0 0 0 2.6 1 1.7 1.7 0 0 1 2.4 2.4 1.7 1.7 0 0 0 1 2.6 1.7 1.7 0 0 1 0 3.4 1.7 1.7 0 0 0-1 2.6 1.7 1.7 0 0 1-2.4 2.4 1.7 1.7 0 0 0-2.6 1 1.7 1.7 0 0 1-3.4 0 1.7 1.7 0 0 0-2.6-1 1.7 1.7 0 0 1-2.4-2.4 1.7 1.7 0 0 0-1-2.6 1.7 1.7 0 0 1 0-3.4 1.7 1.7 0 0 0 1-2.6 1.7 1.7 0 0 1 2.4-2.4 1.7 1.7 0 0 0 2.6-1', key: 'settings' },
 ]
@@ -47,7 +47,7 @@ function TabFallback() {
 }
 
 export default function App() {
-  const [tab, setTab] = useState('billing')
+  const [tab, setTab] = useState('barcodes')
   const lang = useStore((s) => s.settings.language)
   const { t } = useLang()
   const shopName = useStore((s) => s.settings.shopName)
@@ -76,8 +76,8 @@ export default function App() {
           <div className="flex items-center gap-3">
             <LogoMark />
             <div className="text-white">
-              <div className="font-extrabold text-lg leading-tight tracking-[-0.02em]">{shopName || t('appName')}</div>
-              <div className="text-[11px] text-teal-100/90 font-medium">{t('appName')}</div>
+              <div className="font-extrabold text-lg leading-tight tracking-[-0.02em]">{shopName && shopName !== 'My Shop' ? shopName : t('appName')}</div>
+              <div className="text-[11px] text-teal-100/90 font-medium">{t('tagline')}</div>
             </div>
           </div>
         </div>
@@ -114,8 +114,8 @@ export default function App() {
           <div className="flex items-center gap-3">
             <LogoMark />
             <div>
-              <div className="font-extrabold text-[20px] leading-tight tracking-[-0.02em]">{shopName || t('appName')}</div>
-              <div className="text-[11px] text-teal-100/90 font-medium">{t('appName')} · {t('tagline')}</div>
+              <div className="font-extrabold text-[20px] leading-tight tracking-[-0.02em]">{shopName && shopName !== 'My Shop' ? shopName : t('appName')}</div>
+              <div className="text-[11px] text-teal-100/90 font-medium">{t('tagline')}</div>
             </div>
           </div>
         </div>
@@ -149,9 +149,9 @@ export default function App() {
       {/* ── Content ── */}
       <main className="flex-1 pb-28 lg:pb-10">
         <div className="max-w-lg lg:max-w-6xl mx-auto">
-          {tab === 'billing' && <Billing />}
+          {tab === 'barcodes' && <Barcodes />}
           <Suspense fallback={<TabFallback />}>
-            {tab === 'products' && <Products />}
+            {tab === 'receipts' && <Receipts />}
             {tab === 'history' && <History />}
             {tab === 'settings' && <SettingsScreen />}
           </Suspense>

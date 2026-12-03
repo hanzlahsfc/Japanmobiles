@@ -11,11 +11,11 @@ const labels = {
 export default function TagEditor() {
   const { lang } = useLang()
   const settings = useStore(s => s.settings)
-  const products = useStore(s => s.products)
+  const generated = useStore(s => s.barcodeLog)
   const update = useStore(s => s.updateSettings)
   const [key, setKey] = useState<TagKey>('title')
   const [id, setId] = useState('')
-  const product = products.find(p => p.id === id) ?? sample
+  const product = generated.find(p => p.id === id) ?? sample
   const template = settings.tagTemplate ?? {}
   const el = { ...tagDefaults[key], ...template[key] }
   const edit = (patch: Partial<typeof el>) => update({ tagTemplate: { ...template, [key]: { ...el, ...patch } } })
@@ -29,7 +29,7 @@ export default function TagEditor() {
     <label>{tr('Preview product', 'پیش منظر کی پروڈکٹ')}
       <select className={input} value={id} onChange={e => setId(e.target.value)}>
         <option value="">{tr('Example product', 'مثالی پروڈکٹ')}</option>
-        {products.filter(p => p.barcode).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+        {generated.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
       </select>
     </label>
     {preview.url ? <img src={preview.url} alt={tr('Label preview', 'لیبل کا پیش منظر')} className="w-full max-w-sm mx-auto border border-border rounded" /> : <p role="alert">{preview.error}</p>}
@@ -38,7 +38,7 @@ export default function TagEditor() {
         {(Object.keys(tagDefaults) as TagKey[]).map(k => <option key={k} value={k}>{labels[lang][k]}</option>)}
       </select>
     </label>
-    {key === 'bars' ? <p>{tr('Edit the encoded value in Products → Edit → Barcode.', 'اصل بارکوڈ تبدیل کرنے کے لیے پروڈکٹس میں ترمیم کریں۔')}</p> :
+    {key === 'bars' ? <p>{tr('Enter the encoded value when generating a barcode.', 'بارکوڈ بناتے وقت اصل کوڈ درج کریں۔')}</p> :
       <label>{labels[lang][key]}<input className={input} value={el.text} onChange={e => edit({ text: e.target.value })} />
         <small>{tr('Available fields', 'دستیاب فیلڈز')} <bdi>{'{name} {price} {barcode} {date}'}</bdi></small>
       </label>}

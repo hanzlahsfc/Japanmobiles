@@ -60,15 +60,6 @@ export default function History() {
                     {b.customer ? ` · ${b.customer}` : ''}
                   </div>
                 </button>
-                <div className="flex gap-2 mt-2">
-                  <button
-                    type="button"
-                    onClick={() => setView(b)}
-                    className="flex-1 py-2 rounded-xl bg-[#25D366]/10 text-[#128C4B] text-xs font-bold cursor-pointer"
-                  >
-                    {t('whatsapp')}
-                  </button>
-                </div>
               </li>
             ))}
             {bills.length === 0 && <li className="text-center text-muted-foreground text-sm py-10">{t('noBills')}</li>}

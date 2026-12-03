@@ -130,9 +130,7 @@ export default function Auth() {
                   </button>
                 ))}
               </div>
-              <button type="button" onClick={() => goTo('create')} className="w-full mt-4 py-3 rounded-2xl border-2 border-dashed border-border text-sm font-bold text-muted-foreground cursor-pointer hover:border-primary hover:text-primary">
-                + Add user
-              </button>
+
             </div>
           )}
 
@@ -148,7 +146,7 @@ export default function Auth() {
               />
               {error && <p className="text-sm text-destructive mb-3 font-medium text-center">{error}</p>}
               <button type="submit" disabled={busy} className="w-full py-4 rounded-2xl bg-primary text-white font-extrabold cursor-pointer shadow-lg disabled:opacity-60 active:scale-[0.98] transition-all">
-                {busy ? 'Signing in…' : t('billing')}
+                {busy ? 'Signing in…' : 'Sign in'}
               </button>
               <button type="button" onClick={() => goTo('pick')} className="w-full mt-2 py-2 text-sm text-muted-foreground cursor-pointer">
                 Back

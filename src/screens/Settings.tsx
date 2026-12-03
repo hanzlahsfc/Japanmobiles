@@ -43,8 +43,6 @@ export default function SettingsScreen() {
   const importAll = useStore((s) => s.importAll)
   const users = useStore((s) => s.users)
   const sessionUserId = useStore((s) => s.sessionUserId)
-  const createUser = useStore((s) => s.createUser)
-  const deleteUser = useStore((s) => s.deleteUser)
   const logout = useStore((s) => s.logout)
   const syncStatus = useStore((s) => s.syncStatus)
   const syncError = useStore((s) => s.syncError)
@@ -52,7 +50,6 @@ export default function SettingsScreen() {
   const demoMode = useStore((s) => s.demoMode)
 
   const fileRef = useRef<HTMLInputElement>(null)
-  const fileQrRef = useRef<HTMLInputElement>(null)
   const fileLogoRef = useRef<HTMLInputElement>(null)
 
   const [printerName, setPrinterName] = useState(() => usbDeviceName())
@@ -71,15 +68,6 @@ export default function SettingsScreen() {
   const [showSwitchShop, setShowSwitchShop] = useState(false)
   const [nextShopId, setNextShopId] = useState('')
   const [syncMsg, setSyncMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
-
-  // Inline Add User form
-  const [showAddUser, setShowAddUser] = useState(false)
-  const [newName, setNewName] = useState('')
-  const [newPin, setNewPin] = useState('')
-  const [newPin2, setNewPin2] = useState('')
-  const [newRole, setNewRole] = useState<'staff' | 'owner'>('staff')
-  const [userBusy, setUserBusy] = useState(false)
-  const [userMsg, setUserMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
 
   useEffect(() => {
     return onBtDisconnect(() => setBtName(''))
@@ -169,38 +157,9 @@ export default function SettingsScreen() {
     img.src = url
   }
 
-  const handleQrUpload = (file: File) => {
-    setQrMsg(null)
-    handleImageUpload(file, 'qrImage', 'Payment QR image saved.', 'Failed to process QR image.')
-  }
-
   const handleLogoUpload = (file: File) => {
     setQrMsg(null)
     handleImageUpload(file, 'shopLogo', 'Shop logo saved.', 'Failed to process logo image.')
-  }
-
-  const handleAddUser = async (e: FormEvent) => {
-    e.preventDefault()
-    if (userBusy) return
-    if (!newName.trim()) return setUserMsg({ kind: 'err', text: 'Enter a name.' })
-    if (newPin.length < 4) return setUserMsg({ kind: 'err', text: 'PIN must be 4+ digits.' })
-    if (newPin !== newPin2) return setUserMsg({ kind: 'err', text: 'PINs do not match.' })
-
-    setUserBusy(true)
-    setUserMsg(null)
-    try {
-      const created = await createUser(newName, newPin, newRole)
-      setNewName('')
-      setNewPin('')
-      setNewPin2('')
-      setNewRole('staff')
-      setShowAddUser(false)
-      setUserMsg({ kind: 'ok', text: `Added ${created.name} (${created.role}).` })
-    } catch (err) {
-      setUserMsg({ kind: 'err', text: err instanceof Error ? err.message : 'Could not create user.' })
-    } finally {
-      setUserBusy(false)
-    }
   }
 
   const handleCopyShopId = async () => {
@@ -349,60 +308,11 @@ export default function SettingsScreen() {
             {t('showPriceOnLabel')}
           </label>
           <TagEditor />
+          {qrMsg && <p role="status">{qrMsg.text}</p>}
         </div>
       </section>
 
-      <section className="card-ios p-4 mb-4">
-        <h3 className="font-bold mb-1">{t('paymentQr')}</h3>
-        <p className="text-xs text-muted-foreground mb-3">{t('scanToPay')}</p>
-        <SettingsField label={t('upiId')} value={settings.upiId} placeholder="name@bank" onChange={setField('upiId')} />
-        <SettingsField label={t('jazzcash')} value={settings.jazzcashAccount} onChange={setField('jazzcashAccount')} />
-        <SettingsField label={t('easypaisa')} value={settings.easypaisaAccount} onChange={setField('easypaisaAccount')} />
-        <SettingsField label={t('bankIban')} value={settings.bankIban} onChange={setField('bankIban')} />
-        <SettingsField label={t('bankTitle')} value={settings.bankTitle} onChange={setField('bankTitle')} />
-        <SettingsField
-          label={t('paymentLink')}
-          value={settings.paymentLinkTemplate}
-          placeholder="https://...?amount={amount}"
-          onChange={setField('paymentLinkTemplate')}
-        />
 
-        <div className="mt-4">
-          <label className="block text-sm font-medium mb-1">{t('qrUpload')}</label>
-          <p className="text-xs text-muted-foreground mb-2">{t('qrUploadHint')}</p>
-          {settings.qrImage ? (
-            <div className="flex items-center gap-3">
-              <img src={settings.qrImage} alt="Payment QR" className="w-24 h-24 rounded-xl border border-border object-contain bg-white p-1" />
-              <div className="flex flex-col gap-2">
-                <button type="button" onClick={() => fileQrRef.current?.click()} className="px-3 py-2 rounded-lg bg-muted text-sm font-semibold cursor-pointer">{t('edit')}</button>
-                <button type="button" onClick={() => { updateSettings({ qrImage: '' }); setQrMsg(null) }} className="px-3 py-2 rounded-lg text-destructive text-sm font-semibold cursor-pointer">{t('delete')}</button>
-              </div>
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => fileQrRef.current?.click()}
-              className="w-full py-4 rounded-xl border-2 border-dashed border-border text-sm font-semibold text-muted-foreground cursor-pointer hover:border-primary"
-            >
-              {t('qrUpload')}
-            </button>
-          )}
-          {qrMsg && (
-            <p className={`text-xs mt-2 font-medium ${qrMsg.kind === 'err' ? 'text-destructive' : 'text-primary'}`}>{qrMsg.text}</p>
-          )}
-          <input
-            ref={fileQrRef}
-            type="file"
-            accept="image/*"
-            className="hidden"
-            onChange={(e) => {
-              const file = e.target.files?.[0]
-              if (file) handleQrUpload(file)
-              e.target.value = ''
-            }}
-          />
-        </div>
-      </section>
 
       <section className="card-ios p-4 mb-4">
         <h3 className="font-bold mb-3">{t('language')}</h3>
@@ -511,7 +421,7 @@ export default function SettingsScreen() {
             {serialSupported && <option value="speedx-serial">Speed-X SP-690UB · Bluetooth Classic (TSPL)</option>}
           </select>
         </label>
-        {output === 'driver' && <p className="mb-3 text-xs">{ur ? 'پرنٹر کا ڈرائیور انسٹال کریں۔ پروڈکٹس سے لیبل پرنٹ کرتے وقت Speed-X اور درست کاغذ کا سائز منتخب کریں۔' : 'Install the Speed-X printer driver, then choose the SP-690UB and the matching paper size in the Products print dialog. Use 100% scale.'}</p>}
+        {output === 'driver' && <p className="mb-3 text-xs">{ur ? 'پرنٹر کا ڈرائیور انسٹال کریں۔ بارکوڈ سے لیبل پرنٹ کرتے وقت Speed-X اور درست کاغذ کا سائز منتخب کریں۔' : 'Install the Speed-X printer driver, then choose the SP-690UB and the matching paper size in the barcode print dialog. Use 100% scale.'}</p>}
         {output === 'speedx-serial' && <div className="mb-3">
           <p className="text-xs mb-2">{ur ? 'پہلے کمپیوٹر کی بلوٹوتھ سیٹنگز میں پرنٹر پیئر کریں۔' : 'Pair the printer in your computer’s Bluetooth settings, then select its serial port.'}</p>
           <button type="button" disabled={printerBusy} className="bg-muted px-3 py-2 rounded-lg text-sm" onClick={async () => {
@@ -718,89 +628,7 @@ export default function SettingsScreen() {
           </div>
         </div>
 
-        {users.length > 1 && (
-          <div className="mb-3 space-y-1.5 border-t border-border pt-3">
-            {users
-              .filter((u) => u.id !== sessionUserId)
-              .map((u) => (
-                <div key={u.id} className="flex items-center justify-between text-xs bg-muted/60 rounded-xl px-3 py-2">
-                  <span className="font-semibold">
-                    {u.name} <span className="text-muted-foreground font-normal capitalize">({u.role})</span>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => { if (confirm(`${t('delete')} "${u.name}"?`)) deleteUser(u.id) }}
-                    className="text-destructive font-semibold cursor-pointer"
-                  >
-                    {t('delete')}
-                  </button>
-                </div>
-              ))}
-          </div>
-        )}
-
-        <div className="grid grid-cols-2 gap-2">
-          <button type="button" onClick={logout} className="py-3 rounded-xl border border-border text-sm font-bold cursor-pointer">
-            {t('switchUser')}
-          </button>
-          <button
-            type="button"
-            onClick={() => { setShowAddUser((v) => !v); setUserMsg(null) }}
-            className="py-3 rounded-xl bg-primary/10 text-primary text-sm font-bold cursor-pointer"
-          >
-            {showAddUser ? t('cancel') : `+ ${t('addUser')}`}
-          </button>
-        </div>
-
-        {showAddUser && (
-          <form onSubmit={(e) => void handleAddUser(e)} className="mt-3 pt-3 border-t border-border space-y-2.5">
-            <input
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              placeholder="Staff name"
-              className="w-full border border-border rounded-xl px-3 py-2.5 text-sm bg-card focus:outline-none focus:ring-2 focus:ring-primary"
-            />
-            <div className="grid grid-cols-2 gap-2">
-              <input
-                type="password" inputMode="numeric"
-                value={newPin}
-                onChange={(e) => setNewPin(e.target.value.replace(/\D/g, '').slice(0, 8))}
-                placeholder="PIN (4+ digits)"
-                className="w-full border border-border rounded-xl px-3 py-2.5 text-sm bg-card focus:outline-none focus:ring-2 focus:ring-primary"
-              />
-              <input
-                type="password" inputMode="numeric"
-                value={newPin2}
-                onChange={(e) => setNewPin2(e.target.value.replace(/\D/g, '').slice(0, 8))}
-                placeholder="Confirm PIN"
-                className="w-full border border-border rounded-xl px-3 py-2.5 text-sm bg-card focus:outline-none focus:ring-2 focus:ring-primary"
-              />
-            </div>
-            <div className="flex items-center gap-2">
-              <select
-                value={newRole}
-                onChange={(e) => setNewRole(e.target.value as 'staff' | 'owner')}
-                className="border border-border rounded-xl px-3 py-2.5 text-sm bg-card"
-              >
-                <option value="staff">Staff</option>
-                <option value="owner">Owner</option>
-              </select>
-              <button
-                type="submit"
-                disabled={userBusy}
-                className="flex-1 py-2.5 rounded-xl bg-primary text-white text-sm font-bold cursor-pointer"
-              >
-                {userBusy ? 'Creating…' : t('save')}
-              </button>
-            </div>
-          </form>
-        )}
-
-        {userMsg && (
-          <p className={`text-xs mt-2 font-medium ${userMsg.kind === 'err' ? 'text-destructive' : 'text-primary'}`}>
-            {userMsg.text}
-          </p>
-        )}
+        <button type="button" onClick={logout} className="rounded-xl border border-border px-4 py-2">{ur ? 'سائن آؤٹ' : 'Sign out'}</button>
       </section>
 
       <section className="card-ios p-4 mb-4">

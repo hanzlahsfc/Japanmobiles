@@ -58,7 +58,7 @@ interface State {
 
 export const defaultSettings: Settings = {
   shopId: '',
-  shopName: 'My Shop',
+  shopName: 'Japan Mobiles & Accessories',
   shopLogo: '',
   receiptTransport: '',
   labelTransport: '',
@@ -93,16 +93,7 @@ export const lineAmount = calcAmount
 export const useStore = create<State>()(
   persist(
     (set, get) => ({
-      products: [
-        { id: 'p1', name: 'Type-C Cable 1m', barcode: '8801001', price: 500, unit: 'piece', active: true },
-        { id: 'p2', name: 'Fast Charger 20W', barcode: '8801002', price: 1800, unit: 'piece', active: true },
-        { id: 'p3', name: 'Tempered Glass', barcode: '8801003', price: 400, unit: 'piece', active: true },
-        { id: 'p4', name: 'Phone Case', barcode: '8801004', price: 1200, unit: 'piece', active: true },
-        { id: 'p5', name: 'TWS Earbuds', barcode: '8801005', price: 2500, unit: 'piece', active: true },
-        { id: 'p6', name: 'Power Bank 10000mAh', barcode: '8801006', price: 5500, unit: 'piece', active: true },
-        { id: 'p7', name: 'Smart Watch', barcode: '8801007', price: 6500, unit: 'piece', active: true },
-        { id: 'p8', name: 'Memory Card 64GB', barcode: '8801008', price: 2200, unit: 'piece', active: true },
-      ],
+      products: [],
       cart: [],
       bills: [],
       barcodeLog: [],

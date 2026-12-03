@@ -2,7 +2,8 @@ export type Lang = 'en' | 'ur'
 
 const en = {
   appName: 'Japan Mobiles & Accessories',
-  tagline: 'Shop billing, simplified',
+  tagline: 'Barcode labels & receipts',
+  createReceipt: 'Create receipt',
   billing: 'Billing',
   products: 'Products',
   labels: 'Labels',
@@ -154,7 +155,8 @@ export type TKey = keyof typeof en
 
 const ur: Record<TKey, string> = {
   appName: 'جاپان موبائلز اینڈ ایکسیسریز',
-  tagline: 'دکان کی بلنگ، آسان',
+  tagline: 'بارکوڈ لیبل اور رسیدیں',
+  createReceipt: 'رسید بنائیں',
   billing: 'بلنگ',
   products: 'اشیاء',
   labels: 'لیبلز',

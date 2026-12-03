@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Bill, Settings } from '../types'
-import { billHtml, billText, formatBillDate, unitLabel, whatsappUrl } from '../lib/bill'
+import { billHtml, billText, formatBillDate, unitLabel } from '../lib/bill'
 import { receiptPrinterConnected, printReceiptLines } from '../lib/printer'
 import { useLang } from '../useLang'
 
@@ -27,17 +27,6 @@ export default function ReceiptModal({
     window.addEventListener('afterprint', onAfterPrint)
     return () => window.removeEventListener('afterprint', onAfterPrint)
   }, [printed])
-
-  const [image, setImage] = useState<{ bill: Bill; settings: Settings; file: File | null } | null>(null)
-  useEffect(() => {
-    if (!bill) return
-    let active = true
-    void import('../lib/receiptImage').then(m => m.receiptImage(bill, settings)).then(
-      file => { if (active) setImage({ bill, settings, file }) },
-      () => { if (active) setImage({ bill, settings, file: null }) },
-    )
-    return () => { active = false }
-  }, [bill, settings])
 
   if (!bill) return null
 
@@ -67,26 +56,6 @@ export default function ReceiptModal({
       window.print()
       setPrinting(false)
     }, 60)
-  }
-
-  const share = async () => {
-    const file = image?.bill === bill && image.settings === settings ? image.file : null
-    if (file && navigator.canShare?.({ files: [file] })) {
-      try {
-        await navigator.share({ files: [file], title: `Bill #${bill.no}` })
-        return
-      } catch (err) {
-        if ((err as { name?: string }).name === 'AbortError') return
-      }
-    }
-    if (file) {
-      const link = document.createElement('a')
-      link.href = URL.createObjectURL(file)
-      link.download = file.name
-      link.click()
-      setTimeout(() => URL.revokeObjectURL(link.href), 60000)
-    }
-    window.open(whatsappUrl(bill, settings), '_blank', 'noopener,noreferrer')
   }
 
   return (
@@ -138,14 +107,12 @@ export default function ReceiptModal({
           </p>
         )}
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid gap-3">
           <button type="button" onClick={() => void print()} disabled={printing} className="py-3.5 rounded-xl bg-primary text-white font-semibold cursor-pointer flex items-center justify-center gap-2">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2m-12-3h12v7H6z"/></svg>
             {printing ? '…' : t('print')}
           </button>
-          <button type="button" disabled={image?.bill !== bill || image.settings !== settings} onClick={() => void share()} className="py-3.5 rounded-xl bg-[#25D366] text-white font-semibold cursor-pointer">
-            {t('whatsapp')}
-          </button>
+
         </div>
 
         <button type="button" onClick={onClose} className="w-full mt-3 py-3.5 rounded-xl border border-border font-semibold cursor-pointer">
