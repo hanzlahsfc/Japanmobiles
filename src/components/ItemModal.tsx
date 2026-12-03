@@ -7,7 +7,6 @@ export interface ItemForm {
   name: string
   unit: Unit
   price: number
-  cost: number
   qty: number
   barcode: string
 }
@@ -32,7 +31,6 @@ export default function ItemModal({
     name: initial?.name ?? '',
     unit: initial?.unit ?? 'kg',
     price: initial?.price ?? 0,
-    cost: initial?.cost ?? 0,
     qty: initial?.qty ?? 1,
     barcode: initial?.barcode ?? '',
   }))
@@ -93,29 +91,17 @@ export default function ItemModal({
           className="w-full border border-border rounded-xl px-3 py-3 text-base mb-3 focus:outline-none focus:ring-2 focus:ring-primary"
         />
 
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className="block text-sm font-medium mb-1">
-              {t('price')} (Rs){!priceRequired ? ` (${t('optional')})` : ''}
-            </label>
-            <input
-              type="number" inputMode="decimal" min="0" step="any"
-              value={f.price || ''}
-              onChange={(e) => set('price', Math.max(0, parseFloat(e.target.value) || 0))}
-              className="w-full border border-border rounded-xl px-3 py-3 text-base focus:outline-none focus:ring-2 focus:ring-primary"
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-medium mb-1">{t('cost')} ({t('optional')})</label>
-            <input
-              type="number" inputMode="decimal" min="0" step="any"
-              value={f.cost || ''}
-              onChange={(e) => set('cost', Math.max(0, parseFloat(e.target.value) || 0))}
-              className="w-full border border-border rounded-xl px-3 py-3 text-base focus:outline-none focus:ring-2 focus:ring-primary"
-            />
-          </div>
+        <div>
+          <label className="block text-sm font-medium mb-1">
+            {t('price')} (Rs){!priceRequired ? ` (${t('optional')})` : ''}
+          </label>
+          <input
+            type="number" inputMode="decimal" min="0" step="any"
+            value={f.price || ''}
+            onChange={(e) => set('price', Math.max(0, parseFloat(e.target.value) || 0))}
+            className="w-full border border-border rounded-xl px-3 py-3 text-base focus:outline-none focus:ring-2 focus:ring-primary"
+          />
         </div>
-        <p className="text-xs text-muted-foreground mt-1 mb-3">{t('costPriceHint')}</p>
 
         <div className={showQty ? 'grid grid-cols-2 gap-3' : ''}>
           <div>

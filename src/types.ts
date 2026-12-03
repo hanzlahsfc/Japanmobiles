@@ -5,7 +5,6 @@ export interface Product {
   name: string
   barcode: string
   price: number // per unit
-  cost: number // purchase cost per unit (for profit)
   unit: Unit
   active: boolean
 }
@@ -17,7 +16,6 @@ export interface CartLine {
   unit: Unit
   qty: number
   price: number
-  cost: number
 }
 
 export type PayMethod = 'cash' | 'qr' | 'credit'
@@ -27,8 +25,17 @@ export interface BillItem {
   qty: number
   unit: Unit
   price: number
-  cost?: number
   amount: number
+}
+
+export interface BarcodeLogEntry {
+  id: string
+  name: string
+  barcode: string
+  price: number
+  unit: Unit
+  qty: number
+  at: string // ISO timestamp of generation/print
 }
 
 export interface Bill {
@@ -63,6 +70,10 @@ export interface Settings {
   phone: string
   address: string
   footer: string
+  // saveable templates
+  labelSize: 'small' | 'medium'
+  labelShowPrice: boolean
+  receiptShowLogo: boolean
   // payment details
   upiId: string // e.g. merchant@bank ,  used for upi:// QR
   jazzcashAccount: string

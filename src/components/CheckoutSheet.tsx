@@ -24,8 +24,7 @@ export default function CheckoutSheet({
 
   const [discountType, setDiscountType] = useState<'none' | 'pct' | 'flat'>('none')
   const [discountValue, setDiscountValue] = useState(0)
-  const [customer, setCustomer] = useState('')
-  const [payMethod, setPayMethod] = useState<'cash' | 'qr' | 'credit'>('cash')
+  const [payMethod, setPayMethod] = useState<'cash' | 'qr'>('cash')
   const [cashReceived, setCashReceived] = useState('')
   const [selectedPayOptId, setSelectedPayOptId] = useState<string | null>(null)
   const [qrState, setQrState] = useState<{ payload: string; img: string; error: string } | null>(null)
@@ -73,10 +72,10 @@ export default function CheckoutSheet({
 
   if (!open) return null
 
-  const finish = (method: 'cash' | 'qr' | 'credit') => {
+  const finish = (method: 'cash' | 'qr') => {
     if (submitting || cartLen === 0) return
     setSubmitting(true)
-    const bill = checkout(method, discountType, discountValue, customer || undefined)
+    const bill = checkout(method, discountType, discountValue)
     onDone(bill)
   }
 
@@ -138,16 +137,9 @@ export default function CheckoutSheet({
           <span className="font-bold text-2xl text-primary">Rs {total.toLocaleString('en-PK')}</span>
         </div>
 
-        <input
-          value={customer}
-          onChange={(e) => setCustomer(e.target.value)}
-          placeholder={t('customer')}
-          className="w-full border border-border rounded-xl px-3 py-3 text-sm mb-4 focus:outline-none focus:ring-2 focus:ring-primary"
-        />
-
         {/* payment method */}
-        <div className="grid grid-cols-3 gap-2 mb-4">
-          {(['cash', 'qr', 'credit'] as const).map((m) => (
+        <div className="grid grid-cols-2 gap-2 mb-4">
+          {(['cash', 'qr'] as const).map((m) => (
             <button
               key={m}
               type="button"
@@ -156,7 +148,7 @@ export default function CheckoutSheet({
                 payMethod === m ? 'border-primary bg-primary/10 text-secondary' : 'border-border text-muted-foreground'
               }`}
             >
-              {m === 'cash' ? t('payCash') : m === 'qr' ? t('payQr') : t('payCredit')}
+              {m === 'cash' ? t('payCash') : t('payQr')}
             </button>
           ))}
         </div>

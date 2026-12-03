@@ -61,7 +61,6 @@ function sameProduct(a: Product, b: Product): boolean {
     a.name === b.name &&
     a.barcode === b.barcode &&
     a.price === b.price &&
-    a.cost === b.cost &&
     a.unit === b.unit &&
     a.active === b.active
   )
@@ -73,7 +72,6 @@ const productRow = (p: Product, sid: string, now: string) => ({
   name: p.name,
   barcode: p.barcode || null,
   price: safeNum(p.price),
-  cost: safeNum(p.cost),
   unit: p.unit,
   active: p.active !== false,
   updated_at: now,
@@ -248,7 +246,6 @@ function mapRemoteProduct(r: Record<string, unknown>): Product {
     name: String(r.name ?? ''),
     barcode: r.barcode ? String(r.barcode) : '',
     price: safeNum(r.price),
-    cost: safeNum(r.cost),
     unit: (r.unit as Product['unit']) || 'piece',
     active: r.active !== false,
   }

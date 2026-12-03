@@ -2,8 +2,7 @@ import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 import { idbStorage } from './lib/idb'
 import { hashPin } from './lib/auth'
-import type { Bill, CartLine, Product, Settings, ShopUser, Unit } from './types'
-import { demoBills, demoProducts } from './lib/demo'
+import type { BarcodeLogEntry, Bill, CartLine, Product, Settings, ShopUser, Unit } from './types'
 
 const uid = () => Math.random().toString(36).slice(2, 10)
 const safeNum = (v: number, fallback = 0) => (Number.isFinite(v) ? v : fallback)
@@ -21,6 +20,7 @@ interface State {
   products: Product[]
   cart: CartLine[]
   bills: Bill[]
+  barcodeLog: BarcodeLogEntry[]
   settings: Settings
   billSeq: number
   demoMode: boolean
@@ -38,15 +38,14 @@ interface State {
   deleteProduct: (id: string) => void
   findByBarcode: (code: string) => Product | undefined
   addToCart: (p: Product, qty?: number) => void
-  addCustomToCart: (name: string, unit: Unit, price: number, cost: number, qty?: number) => void
+  addCustomToCart: (name: string, unit: Unit, price: number, qty?: number) => void
   setQty: (key: string, qty: number) => void
   removeLine: (key: string) => void
   clearCart: () => void
   checkout: (payMethod: Bill['payMethod'], discountType: Bill['discountType'], discountValue: number, customer?: string) => Bill
+  logBarcodes: (entries: Omit<BarcodeLogEntry, 'id' | 'at'>[]) => void
   updateSettings: (patch: Partial<Settings>) => void
-  importAll: (data: { products: Product[]; bills: Bill[]; settings?: Partial<Settings>; billSeq?: number }) => void
-  loadDemo: () => void
-  clearDemo: () => void
+  importAll: (data: { products: Product[]; bills: Bill[]; barcodeLog?: BarcodeLogEntry[]; settings?: Partial<Settings>; billSeq?: number }) => void
   createUser: (name: string, pin: string, role?: ShopUser['role']) => Promise<ShopUser>
   deleteUser: (userId: string) => void
   login: (userId: string, pin: string) => Promise<boolean>
@@ -66,6 +65,9 @@ export const defaultSettings: Settings = {
   phone: '',
   address: '',
   footer: 'Thank you! / شکریہ',
+  labelSize: 'small',
+  labelShowPrice: true,
+  receiptShowLogo: true,
   upiId: '',
   jazzcashAccount: '',
   easypaisaAccount: '',
@@ -92,17 +94,18 @@ export const useStore = create<State>()(
   persist(
     (set, get) => ({
       products: [
-        { id: 'p1', name: 'Type-C Cable 1m', barcode: '8801001', price: 500, cost: 320, unit: 'piece', active: true },
-        { id: 'p2', name: 'Fast Charger 20W', barcode: '8801002', price: 1800, cost: 1300, unit: 'piece', active: true },
-        { id: 'p3', name: 'Tempered Glass', barcode: '8801003', price: 400, cost: 200, unit: 'piece', active: true },
-        { id: 'p4', name: 'Phone Case', barcode: '8801004', price: 1200, cost: 700, unit: 'piece', active: true },
-        { id: 'p5', name: 'TWS Earbuds', barcode: '8801005', price: 2500, cost: 1800, unit: 'piece', active: true },
-        { id: 'p6', name: 'Power Bank 10000mAh', barcode: '8801006', price: 5500, cost: 4200, unit: 'piece', active: true },
-        { id: 'p7', name: 'Smart Watch', barcode: '8801007', price: 6500, cost: 5000, unit: 'piece', active: true },
-        { id: 'p8', name: 'Memory Card 64GB', barcode: '8801008', price: 2200, cost: 1700, unit: 'piece', active: true },
+        { id: 'p1', name: 'Type-C Cable 1m', barcode: '8801001', price: 500, unit: 'piece', active: true },
+        { id: 'p2', name: 'Fast Charger 20W', barcode: '8801002', price: 1800, unit: 'piece', active: true },
+        { id: 'p3', name: 'Tempered Glass', barcode: '8801003', price: 400, unit: 'piece', active: true },
+        { id: 'p4', name: 'Phone Case', barcode: '8801004', price: 1200, unit: 'piece', active: true },
+        { id: 'p5', name: 'TWS Earbuds', barcode: '8801005', price: 2500, unit: 'piece', active: true },
+        { id: 'p6', name: 'Power Bank 10000mAh', barcode: '8801006', price: 5500, unit: 'piece', active: true },
+        { id: 'p7', name: 'Smart Watch', barcode: '8801007', price: 6500, unit: 'piece', active: true },
+        { id: 'p8', name: 'Memory Card 64GB', barcode: '8801008', price: 2200, unit: 'piece', active: true },
       ],
       cart: [],
       bills: [],
+      barcodeLog: [],
       billSeq: 1,
       demoMode: false,
       preDemo: null,
@@ -121,7 +124,6 @@ export const useStore = create<State>()(
           name: p.name.trim(),
           barcode: (p.barcode ?? '').trim(),
           price: Math.max(0, safeNum(p.price)),
-          cost: Math.max(0, safeNum(p.cost)),
           active: true,
         }
         set((s) => ({ products: [...s.products, product] }))
@@ -136,7 +138,6 @@ export const useStore = create<State>()(
             if (patch.name !== undefined) next.name = patch.name.trim()
             if (patch.barcode !== undefined) next.barcode = patch.barcode.trim()
             if (patch.price !== undefined) next.price = Math.max(0, safeNum(patch.price))
-            if (patch.cost !== undefined) next.cost = Math.max(0, safeNum(patch.cost))
             return next
           }),
         })),
@@ -171,13 +172,12 @@ export const useStore = create<State>()(
                 unit: p.unit,
                 qty: addQty,
                 price: p.price,
-                cost: p.cost,
               },
             ],
           }
         }),
 
-      addCustomToCart: (name, unit, price, cost, qty = 1) =>
+      addCustomToCart: (name, unit, price, qty = 1) =>
         set((s) => ({
           cart: [
             ...s.cart,
@@ -187,7 +187,6 @@ export const useStore = create<State>()(
               unit,
               qty: Math.max(0.01, safeNum(qty, 1)),
               price: Math.max(0, safeNum(price)),
-              cost: Math.max(0, safeNum(cost)),
             },
           ],
         })),
@@ -227,7 +226,6 @@ export const useStore = create<State>()(
             qty: l.qty,
             unit: l.unit,
             price: l.price,
-            cost: l.cost,
             amount: calcAmount(l),
           })),
           subtotal,
@@ -244,6 +242,19 @@ export const useStore = create<State>()(
 
       updateSettings: (patch) => set((s) => ({ settings: { ...s.settings, ...patch } })),
 
+      logBarcodes: (entries) =>
+        set((s) => {
+          if (entries.length === 0) return s
+          const at = new Date().toISOString()
+          const logged: BarcodeLogEntry[] = entries.map((e) => ({
+            ...e,
+            id: uid(),
+            at,
+          }))
+          // keep the log bounded — newest first, cap at 500 records
+          return { barcodeLog: [...logged.reverse(), ...s.barcodeLog].slice(0, 500) }
+        }),
+
       importAll: (data) =>
         set((s) => {
           const mergedSettings: Settings = {
@@ -256,6 +267,7 @@ export const useStore = create<State>()(
           return {
             products: data.products,
             bills: data.bills,
+            barcodeLog: data.barcodeLog ?? s.barcodeLog,
             settings: mergedSettings,
             billSeq: nextSeq,
             cart: [],
@@ -263,54 +275,6 @@ export const useStore = create<State>()(
             preDemo: null,
           }
         }),
-
-      loadDemo: () => {
-        const s = get()
-        const preDemo: ShopSnapshot = s.demoMode && s.preDemo
-          ? s.preDemo
-          : {
-              products: s.products,
-              bills: s.bills,
-              billSeq: s.billSeq,
-              settings: s.settings,
-            }
-        const products = demoProducts()
-        const bills = demoBills(products)
-        set({
-          preDemo,
-          products,
-          bills,
-          cart: [],
-          billSeq: bills.length + 1,
-          demoMode: true,
-          settings: {
-            ...defaultSettings,
-            shopId: s.settings.shopId,
-            language: s.settings.language,
-            shopName: 'Al-Barkat General Store',
-            phone: '0300-1234567',
-            address: 'Main Bazaar, Lahore',
-            footer: 'Shukriya! Visit again',
-          },
-        })
-      },
-
-      clearDemo: () => {
-        const s = get()
-        if (s.preDemo) {
-          set({
-            products: s.preDemo.products,
-            bills: s.preDemo.bills,
-            billSeq: s.preDemo.billSeq,
-            settings: s.preDemo.settings,
-            cart: [],
-            demoMode: false,
-            preDemo: null,
-          })
-        } else {
-          set({ demoMode: false })
-        }
-      },
 
       createUser: async (name, pin, role = 'staff') => {
         const user: ShopUser = {
@@ -360,6 +324,7 @@ export const useStore = create<State>()(
           products: [],
           cart: [],
           bills: [],
+          barcodeLog: [],
           billSeq: 1,
           demoMode: false,
           preDemo: null,
@@ -384,6 +349,7 @@ export const useStore = create<State>()(
         products: state.products,
         cart: state.cart,
         bills: state.bills,
+        barcodeLog: state.barcodeLog,
         settings: state.settings,
         billSeq: state.billSeq,
         demoMode: state.demoMode,

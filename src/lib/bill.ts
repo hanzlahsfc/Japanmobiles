@@ -54,7 +54,7 @@ export function billText(bill: Bill, s: Settings) {
   const cur = s.currency === 'PKR' ? 'Rs' : s.currency
   const line = '--------------------------------'
   const rows: string[] = []
-  rows.push(s.shopName || 'Hisabok')
+  rows.push(s.shopName || 'Japan Mobiles')
   if (s.phone) rows.push(s.phone)
   if (s.address) rows.push(s.address)
   rows.push(line)
@@ -80,7 +80,7 @@ export function billText(bill: Bill, s: Settings) {
   rows.push(line)
   rows.push(`Paid: ${bill.payMethod === 'cash' ? d.payCash : bill.payMethod === 'qr' ? d.payQr : d.payCredit}`)
   if (s.footer) rows.push(s.footer)
-  rows.push('--- Hisabok ---')
+  rows.push('--- Japan Mobiles ---')
   return rows.join('\n')
 }
 
@@ -101,8 +101,10 @@ export function billHtml(bill: Bill, s: Settings) {
     })
     .join('')
   const dv = bill.discountType === 'pct' ? `${bill.discountValue}%` : `${cur} ${bill.discountValue}`
+  const logo = s.receiptShowLogo && s.shopLogo ? `<img src="${escapeHtml(s.shopLogo)}" style="display:block;margin:0 auto;max-width:120px;max-height:60px" alt=""/>` : ''
   return `<div dir="${lang === 'ur' ? 'rtl' : 'ltr'}" style="font-family:monospace">
-    <div style="text-align:center;font-weight:bold;font-size:14px">${escapeHtml(s.shopName || 'Hisabok')}</div>
+    ${logo}
+    <div style="text-align:center;font-weight:bold;font-size:14px">${escapeHtml(s.shopName || 'Japan Mobiles')}</div>
     ${s.phone ? `<div style="text-align:center">${escapeHtml(s.phone)}</div>` : ''}
     ${s.address ? `<div style="text-align:center">${escapeHtml(s.address)}</div>` : ''}
     <hr/>
@@ -118,7 +120,7 @@ export function billHtml(bill: Bill, s: Settings) {
     <hr/>
     <div>Paid: ${escapeHtml(bill.payMethod === 'cash' ? d.payCash : bill.payMethod === 'qr' ? d.payQr : d.payCredit)}</div>
     ${s.footer ? `<div style="text-align:center;margin-top:4px">${escapeHtml(s.footer)}</div>` : ''}
-    <div style="text-align:center;margin-top:8px">--- Hisabok ---</div>
+    <div style="text-align:center;margin-top:8px">--- Japan Mobiles ---</div>
   </div>`
 }
 

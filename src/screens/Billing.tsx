@@ -222,13 +222,12 @@ export default function Billing() {
         name: f.name,
         barcode: f.barcode || pendingBarcode,
         price: f.price,
-        cost: f.cost,
         unit: f.unit,
       })
       addToCart(p, f.qty)
       showToast(`+ ${p.name}`)
     } else {
-      addCustomToCart(f.name, f.unit, f.price, f.cost, f.qty)
+      addCustomToCart(f.name, f.unit, f.price, f.qty)
       showToast(`+ ${f.name}`)
     }
     setPendingBarcode('')

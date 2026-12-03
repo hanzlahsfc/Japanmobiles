@@ -49,6 +49,7 @@ export default function SettingsScreen() {
 
   const fileRef = useRef<HTMLInputElement>(null)
   const fileQrRef = useRef<HTMLInputElement>(null)
+  const fileLogoRef = useRef<HTMLInputElement>(null)
 
   const [printerName, setPrinterName] = useState(() => usbDeviceName())
   const [btName, setBtName] = useState(() => btDeviceName())
@@ -88,6 +89,7 @@ export default function SettingsScreen() {
       const data = {
         products: s.products,
         bills: s.bills,
+        barcodeLog: s.barcodeLog,
         settings: s.settings,
         billSeq: s.billSeq,
       }
@@ -117,6 +119,7 @@ export default function SettingsScreen() {
         importAll({
           products: data.products,
           bills: data.bills,
+          barcodeLog: Array.isArray(data.barcodeLog) ? data.barcodeLog : undefined,
           settings: data.settings && typeof data.settings === 'object' ? data.settings : undefined,
           billSeq: typeof data.billSeq === 'number' ? data.billSeq : undefined,
         })
@@ -131,23 +134,23 @@ export default function SettingsScreen() {
     r.readAsText(file)
   }
 
-  const handleQrUpload = (file: File) => {
-    setQrMsg(null)
+  const handleImageUpload = (file: File, key: 'qrImage' | 'shopLogo', okMsg: string, errMsg: string) => {
     const img = new Image()
     const url = URL.createObjectURL(file)
     img.onload = () => {
       try {
         const canvas = document.createElement('canvas')
-        const scale = Math.min(1, 800 / Math.max(img.width, img.height))
+        const maxSide = key === 'shopLogo' ? 400 : 800
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height))
         canvas.width = Math.max(1, Math.round(img.width * scale))
         canvas.height = Math.max(1, Math.round(img.height * scale))
         const ctx = canvas.getContext('2d')
         if (!ctx) throw new Error('Canvas unavailable')
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
-        updateSettings({ qrImage: canvas.toDataURL('image/png') })
-        setQrMsg({ kind: 'ok', text: 'Payment QR image saved.' })
+        updateSettings({ [key]: canvas.toDataURL('image/png') })
+        setQrMsg({ kind: 'ok', text: okMsg })
       } catch (err) {
-        setQrMsg({ kind: 'err', text: err instanceof Error ? err.message : 'Failed to process QR image.' })
+        setQrMsg({ kind: 'err', text: err instanceof Error ? err.message : errMsg })
       } finally {
         URL.revokeObjectURL(url)
       }
@@ -157,6 +160,16 @@ export default function SettingsScreen() {
       setQrMsg({ kind: 'err', text: 'Could not load that image. Please choose a PNG or JPG file.' })
     }
     img.src = url
+  }
+
+  const handleQrUpload = (file: File) => {
+    setQrMsg(null)
+    handleImageUpload(file, 'qrImage', 'Payment QR image saved.', 'Failed to process QR image.')
+  }
+
+  const handleLogoUpload = (file: File) => {
+    setQrMsg(null)
+    handleImageUpload(file, 'shopLogo', 'Shop logo saved.', 'Failed to process logo image.')
   }
 
   const handleAddUser = async (e: FormEvent) => {
@@ -262,6 +275,73 @@ export default function SettingsScreen() {
         <SettingsField label={t('phone')} value={settings.phone} onChange={setField('phone')} />
         <SettingsField label={t('address')} value={settings.address} onChange={setField('address')} />
         <SettingsField label={t('footerNote')} value={settings.footer} onChange={setField('footer')} />
+
+        <div className="mt-4 pt-4 border-t border-border">
+          <div className="text-sm font-bold mb-2">{t('receiptTemplate')}</div>
+          <div className="flex items-center gap-3 mb-3">
+            {settings.shopLogo ? (
+              <>
+                <img src={settings.shopLogo} alt="Shop logo" className="w-14 h-14 rounded-xl border border-border object-contain bg-white p-1" />
+                <div className="flex flex-col gap-1.5">
+                  <button type="button" onClick={() => fileLogoRef.current?.click()} className="px-3 py-1.5 rounded-lg bg-muted text-xs font-semibold cursor-pointer">{t('edit')}</button>
+                  <button type="button" onClick={() => { updateSettings({ shopLogo: '' }); setQrMsg(null) }} className="px-3 py-1.5 rounded-lg text-destructive text-xs font-semibold cursor-pointer">{t('delete')}</button>
+                </div>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => fileLogoRef.current?.click()}
+                className="flex-1 py-3 rounded-xl border-2 border-dashed border-border text-xs font-semibold text-muted-foreground cursor-pointer hover:border-primary"
+              >
+                {t('uploadLogo')}
+              </button>
+            )}
+            <input
+              ref={fileLogoRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0]
+                if (file) handleLogoUpload(file)
+                e.target.value = ''
+              }}
+            />
+          </div>
+          <label className="flex items-center gap-2.5 text-sm cursor-pointer">
+            <input
+              type="checkbox"
+              checked={settings.receiptShowLogo}
+              onChange={(e) => updateSettings({ receiptShowLogo: e.target.checked })}
+              className="w-4 h-4 accent-primary"
+            />
+            {t('showLogoOnReceipt')}
+          </label>
+        </div>
+
+        <div className="mt-4 pt-4 border-t border-border">
+          <div className="text-sm font-bold mb-2">{t('labelTemplate')}</div>
+          <div className="mb-3">
+            <label className="block text-xs font-medium text-muted-foreground mb-1">{t('labelSize')}</label>
+            <select
+              value={settings.labelSize}
+              onChange={(e) => updateSettings({ labelSize: e.target.value as 'small' | 'medium' })}
+              className="w-full border border-border rounded-xl px-3 py-2.5 text-sm bg-card"
+            >
+              <option value="small">{t('labelSmall')}</option>
+              <option value="medium">{t('labelMedium')}</option>
+            </select>
+          </div>
+          <label className="flex items-center gap-2.5 text-sm cursor-pointer">
+            <input
+              type="checkbox"
+              checked={settings.labelShowPrice}
+              onChange={(e) => updateSettings({ labelShowPrice: e.target.checked })}
+              className="w-4 h-4 accent-primary"
+            />
+            {t('showPriceOnLabel')}
+          </label>
+        </div>
       </section>
 
       <section className="card-ios p-4 mb-4">

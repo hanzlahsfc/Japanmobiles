@@ -56,7 +56,6 @@ const ProductRow = memo(function ProductRow({
         <div className="text-xs text-muted-foreground">
           Rs {product.price}/{unitLabel(product.unit, lang)}
           {product.barcode ? ` · ${product.barcode}` : ` · ${t('noBarcode')}`}
-          {product.cost ? ` · cost Rs ${product.cost}` : ''}
         </div>
         {product.barcode && (
           <div className="mt-1 opacity-80"><BarcodeSvg value={product.barcode} height={28} /></div>
@@ -83,15 +82,19 @@ const ProductRow = memo(function ProductRow({
 export default function Products() {
   const { t, lang } = useLang()
   const products = useStore((s) => s.products)
+  const settings = useStore((s) => s.settings)
+  const updateSettings = useStore((s) => s.updateSettings)
   const addProduct = useStore((s) => s.addProduct)
   const updateProduct = useStore((s) => s.updateProduct)
   const deleteProduct = useStore((s) => s.deleteProduct)
+  const logBarcodes = useStore((s) => s.logBarcodes)
+  const labelSize = settings.labelSize
+  const labelShowPrice = settings.labelShowPrice
 
   const [query, setQuery] = useState('')
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
   const [edit, setEdit] = useState<Product | 'new' | null>(null)
   const [selected, setSelected] = useState<Set<string>>(new Set())
-  const [labelSize, setLabelSize] = useState<'small' | 'medium'>('small')
   const [printing, setPrinting] = useState(false)
   const [statusMsg, setStatusMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
   const [browserPrintItems, setBrowserPrintItems] = useState<Product[]>([])
@@ -131,9 +134,9 @@ export default function Products() {
 
   const onSubmit = (f: ItemForm) => {
     if (edit === 'new') {
-      addProduct({ name: f.name, barcode: f.barcode, price: f.price, cost: f.cost, unit: f.unit })
+      addProduct({ name: f.name, barcode: f.barcode, price: f.price, unit: f.unit })
     } else if (edit) {
-      updateProduct(edit.id, { name: f.name, barcode: f.barcode, price: f.price, cost: f.cost, unit: f.unit })
+      updateProduct(edit.id, { name: f.name, barcode: f.barcode, price: f.price, unit: f.unit })
     }
     setEdit(null)
   }
@@ -172,12 +175,19 @@ export default function Products() {
     }
 
     setPrinting(true)
+    const logEntries = items.map((p) => ({
+      name: p.name,
+      barcode: p.barcode.trim(),
+      price: p.price,
+      unit: p.unit,
+      qty: 1,
+    }))
     if (anyPrinterConnected()) {
       const failures: string[] = []
       let printedCount = 0
       for (const p of items) {
         try {
-          await printTag(p, lang, labelSize)
+          await printTag(p, lang, labelSize, labelShowPrice)
           printedCount++
         } catch (err) {
           failures.push(`${p.name}: ${err instanceof Error ? err.message : String(err)}`)
@@ -185,6 +195,7 @@ export default function Products() {
       }
       setPrinting(false)
       setSelected(new Set())
+      if (printedCount > 0) logBarcodes(logEntries.slice(0, printedCount))
       if (failures.length > 0) {
         setStatusMsg({
           kind: 'err',
@@ -197,6 +208,7 @@ export default function Products() {
     }
 
     // Fallback to browser print sheet (#label-print in index.css) when no direct USB/BT printer is connected
+    logBarcodes(logEntries)
     setBrowserPrintItems(items)
     setSelected(new Set())
   }
@@ -231,7 +243,7 @@ export default function Products() {
           />
           {t('selectAll')}
         </label>
-        <select value={labelSize} onChange={(e) => setLabelSize(e.target.value as 'small' | 'medium')} className="border border-border rounded-lg px-2 py-1.5 text-xs bg-card" aria-label={t('labelSize')}>
+        <select value={labelSize} onChange={(e) => updateSettings({ labelSize: e.target.value as 'small' | 'medium' })} className="border border-border rounded-lg px-2 py-1.5 text-xs bg-card" aria-label={t('labelSize')}>
           <option value="small">{t('labelSmall')}</option>
           <option value="medium">{t('labelMedium')}</option>
         </select>
@@ -293,7 +305,7 @@ export default function Products() {
           initial={
             edit === 'new'
               ? { unit: 'piece', barcode: randomBarcode() }
-              : { name: edit.name, unit: edit.unit, price: edit.price, cost: edit.cost, barcode: edit.barcode }
+              : { name: edit.name, unit: edit.unit, price: edit.price, barcode: edit.barcode }
           }
           onClose={() => setEdit(null)}
           onSubmit={onSubmit}
@@ -307,10 +319,12 @@ export default function Products() {
             {browserPrintItems.map((p) => (
               <div key={p.id} className={`label ${labelSize}`}>
                 <div className="lname">{stripEmoji(p.name)}</div>
-                <div>
-                  <span className="lprice-big">Rs {p.price}</span>{' '}
-                  <span className="lunit">/{unitLabel(p.unit, lang)}</span>
-                </div>
+                {labelShowPrice && (
+                  <div>
+                    <span className="lprice-big">Rs {p.price}</span>{' '}
+                    <span className="lunit">/{unitLabel(p.unit, lang)}</span>
+                  </div>
+                )}
                 <BarcodeSvg value={p.barcode} height={labelSize === 'small' ? 26 : 36} />
               </div>
             ))}

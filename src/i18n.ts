@@ -139,6 +139,15 @@ const en = {
   connectShop: 'Switch shop',
   retry: 'Retry',
   dismiss: 'Dismiss',
+  receipts: 'Receipts',
+  barcodeHistory: 'Barcodes',
+  barcodeHistoryHint: 'Every label printed or generated is saved here.',
+  noBarcodeHistory: 'No barcodes generated yet',
+  receiptTemplate: 'Receipt template',
+  labelTemplate: 'Label template',
+  uploadLogo: 'Upload shop logo',
+  showLogoOnReceipt: 'Show logo on receipt',
+  showPriceOnLabel: 'Show price on label',
 } as const
 
 export type TKey = keyof typeof en
@@ -282,6 +291,15 @@ const ur: Record<TKey, string> = {
   connectShop: 'شاپ تبدیل کریں',
   retry: 'دوبارہ کوشش',
   dismiss: 'بند کریں',
+  receipts: 'رسیدیں',
+  barcodeHistory: 'بارکوڈز',
+  barcodeHistoryHint: 'ہر پرنٹ یا بنائی گئی لیبل یہاں محفوظ ہوتی ہے۔',
+  noBarcodeHistory: 'ابھی کوئی بارکوڈ نہیں بنا',
+  receiptTemplate: 'رسید ٹیمپلیٹ',
+  labelTemplate: 'لیبل ٹیمپلیٹ',
+  uploadLogo: 'دکان کا لوگو اپ لوڈ کریں',
+  showLogoOnReceipt: 'رسید پر لوگو دکھائیں',
+  showPriceOnLabel: 'لیبل پر قیمت دکھائیں',
 }
 
 export const dict = { en, ur }

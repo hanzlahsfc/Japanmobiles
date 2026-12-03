@@ -8,6 +8,7 @@ export async function printTag(
   p: { name: string; price: number; barcode: string; unit: string },
   lang: Lang,
   size: 'small' | 'medium' = 'small',
+  showPrice = true,
 ): Promise<void> {
   const W = size === 'small' ? 304 : 384 // dots (must be multiple of 8; ~38mm vs ~48mm @203dpi)
   const H = size === 'small' ? 200 : 240 // (~25mm vs ~30mm)
@@ -26,10 +27,12 @@ export async function printTag(
   ctx.fillText(stripEmoji(p.name).slice(0, 22), W / 2, size === 'small' ? 30 : 36, W - 16)
 
   // price
-  ctx.font = size === 'small' ? 'bold 36px sans-serif' : 'bold 44px sans-serif'
-  ctx.fillText(`Rs ${p.price}`, W / 2, size === 'small' ? 74 : 92)
-  ctx.font = size === 'small' ? '18px sans-serif' : '22px sans-serif'
-  ctx.fillText(`/ ${unitLabel(p.unit, lang)}`, W / 2, size === 'small' ? 98 : 120)
+  if (showPrice) {
+    ctx.font = size === 'small' ? 'bold 36px sans-serif' : 'bold 44px sans-serif'
+    ctx.fillText(`Rs ${p.price}`, W / 2, size === 'small' ? 74 : 92)
+    ctx.font = size === 'small' ? '18px sans-serif' : '22px sans-serif'
+    ctx.fillText(`/ ${unitLabel(p.unit, lang)}`, W / 2, size === 'small' ? 98 : 120)
+  }
 
   // barcode — render to temp canvas then draw
   if (p.barcode) {

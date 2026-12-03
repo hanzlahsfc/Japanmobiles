@@ -8,3 +8,6 @@ android/build
 android/local.properties
 android/.idea
 *.log
+
+.vercel
+.env*
