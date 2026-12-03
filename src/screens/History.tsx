@@ -89,7 +89,7 @@ export default function History() {
                 <div className="flex-1 min-w-0">
                   <div className="font-semibold text-sm truncate">{e.name}</div>
                   <div className="text-xs text-muted-foreground">
-                    {e.barcode} · Rs {e.price}/{unitLabel(e.unit, lang)} · {formatBillDate(e.at)}
+                    {e.barcode}{e.letterCode && e.letterCode !== e.barcode ? ` · ${e.letterCode}` : ''} · Rs {e.price}/{unitLabel(e.unit, lang)} · {formatBillDate(e.at)}
                   </div>
                 </div>
               </li>

@@ -14,7 +14,7 @@ export const tagDefaults = {
 } satisfies Record<string, ElementStyle>
 export type TagKey = keyof typeof tagDefaults
 export type TagTemplate = Partial<Record<TagKey, Partial<ElementStyle>>> & { underline?: boolean; pricePrefix?: string; barcodeWidth?: number }
-export type TagProduct = Pick<Product, 'name' | 'price' | 'barcode'>
+export type TagProduct = Pick<Product, 'name' | 'price' | 'barcode'> & { letterCode?: string }
 
 export function renderTag(p: TagProduct, settings: Settings, now = new Date()) {
   const template = settings.tagTemplate ?? {}
@@ -40,7 +40,13 @@ export function renderTag(p: TagProduct, settings: Settings, now = new Date()) {
     const y = Math.round(el.y / 100 * canvas.height)
     const available = 2 * Math.min(x, canvas.width - x) - 4
     const size = Math.max(1, Math.round(el.size * canvas.height / 240))
-    const text = el.text.replace(/\{(name|barcode|price|date)\}/g, (_, token: keyof typeof values) => values[token]).trim()
+    const templateText = el.text.replace(/\{(name|barcode|price|date)\}/g, (_, token: keyof typeof values) => values[token]).trim()
+    // Keep the scannable value intact. The human-readable line can carry the shop's own letters.
+    let text = templateText
+    if (key === 'caption') {
+      if (p.letterCode?.trim()) text = p.letterCode.trim()
+      else if (el.text === '{barcode}' && /^[A-Z]{8}$/.test(text)) text = text.slice(0, 4) + ' ( ' + text.slice(4) + ' )'
+    }
     if (!text) continue
     if (key === 'bars') {
       const bars = document.createElement('canvas')

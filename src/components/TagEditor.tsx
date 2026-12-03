@@ -3,7 +3,7 @@ import { useStore } from '../store'
 import { useLang } from '../useLang'
 import { renderTag, tagDefaults, type TagKey } from '../lib/tag'
 
-const sample = { name: '40watt 3 Pin Original NFC', price: 8000, barcode: 'UCFF', id: '' }
+const sample = { name: '40watt 3 Pin Original NFC', price: 8000, barcode: 'UCFFZHFF', id: '' }
 const labels = {
   en: { title: 'Shop heading', subtitle: 'Shop subtitle', product: 'Product and price', bars: 'Barcode', caption: 'Text under barcode', warranty: 'Warranty', date: 'Date' },
   ur: { title: 'دکان کا عنوان', subtitle: 'ذیلی عنوان', product: 'پروڈکٹ اور قیمت', bars: 'بارکوڈ', caption: 'بارکوڈ کے نیچے متن', warranty: 'وارنٹی', date: 'تاریخ' },

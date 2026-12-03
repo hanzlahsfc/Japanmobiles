@@ -14,6 +14,7 @@ export default function Barcodes() {
   const [name, setName] = useState('')
   const [price, setPrice] = useState('')
   const [barcode, setBarcode] = useState('')
+  const [letterCode, setLetterCode] = useState('')
   const [label, setLabel] = useState<{ canvas: HTMLCanvasElement; image: string; product: TagProduct } | null>(null)
   const [message, setMessage] = useState('')
   const [printing, setPrinting] = useState(false)
@@ -21,7 +22,7 @@ export default function Barcodes() {
   const field = 'mt-1 w-full rounded-xl border border-border bg-card px-3 py-2'
   const generate = (event: FormEvent) => {
     event.preventDefault()
-    const product = { name: name.trim(), price: Number(price), barcode: barcode.trim() || randomBarcode() }
+    const product = { name: name.trim(), price: Number(price), barcode: barcode.trim() || randomBarcode(), letterCode: letterCode.trim() || undefined }
     if (!product.name) return
     try {
       const canvas = renderTag(product, settings)
@@ -51,6 +52,9 @@ export default function Barcodes() {
       <label>{t('name')}<input required className={field} value={name} onChange={e => setName(e.target.value)} /></label>
       <label>{t('price')} ({settings.currency})<input required className={field} type="number" min="0" step="0.01" value={price} onChange={e => setPrice(e.target.value)} /></label>
       <label>{t('barcode')}<input className={field} value={barcode} placeholder={ur ? 'خودکار کوڈ کے لیے خالی چھوڑیں' : 'Leave blank to generate a code'} onChange={e => setBarcode(e.target.value)} /></label>
+      <label>{ur ? 'بارکوڈ کے نیچے حروف' : 'Letters under barcode'}
+        <input className={field} dir="auto" value={letterCode} placeholder="UCFF ( ZHFF )" onChange={e => setLetterCode(e.target.value)} />
+      </label>
       <button className="rounded-xl bg-primary text-white py-3 font-bold">{t('generateBarcode')}</button>
     </form>
     {label && <div className="card-ios p-4 mt-4 grid gap-3">

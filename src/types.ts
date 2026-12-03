@@ -29,6 +29,7 @@ export interface BillItem {
 }
 
 export interface BarcodeLogEntry {
+  letterCode?: string
   id: string
   name: string
   barcode: string

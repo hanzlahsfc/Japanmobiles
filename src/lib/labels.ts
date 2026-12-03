@@ -20,5 +20,6 @@ export function renderBarcode(svg: SVGSVGElement, value: string): boolean {
 }
 
 export function randomBarcode() {
-  return String(Math.floor(100000000000 + Math.random() * 900000000000))
+  const bytes = crypto.getRandomValues(new Uint32Array(8))
+  return Array.from(bytes, value => String.fromCharCode(65 + value % 26)).join('')
 }
