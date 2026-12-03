@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { useStore } from '../store'
 import { useLang } from '../useLang'
 import { randomBarcode } from '../lib/labels'
-import { renderTag, type TagProduct } from '../lib/tag'
+import { renderTag, tagElement, type TagProduct } from '../lib/tag'
 import { printTag } from '../lib/labelpos'
 import { anyPrinterConnected } from '../lib/printer'
 
@@ -17,6 +17,8 @@ export default function Barcodes({ original }: { original?: BarcodeLogEntry }) {
   const [price, setPrice] = useState(original ? String(original.price) : '')
   const [barcode, setBarcode] = useState(original?.barcode ?? '')
   const [letterCode, setLetterCode] = useState(original?.letterCode ?? '')
+  const labelSettings = { ...settings, ...original?.labelSettings }
+  const [warranty, setWarranty] = useState(() => tagElement(labelSettings.tagTemplate ?? {}, 'warranty').text)
   const [label, setLabel] = useState<{ canvas: HTMLCanvasElement; image: string; product: TagProduct } | null>(() => {
     if (!original) return null
     try {
@@ -33,9 +35,15 @@ export default function Barcodes({ original }: { original?: BarcodeLogEntry }) {
     const product = { name: name.trim(), price: Number(price), barcode: barcode.trim() || randomBarcode(), letterCode: letterCode.trim() || undefined }
     if (!product.name) return
     try {
-      const canvas = renderTag(product, settings)
+      const template = labelSettings.tagTemplate
+      const snapshot = {
+        labelSize: labelSettings.labelSize,
+        labelShowPrice: labelSettings.labelShowPrice,
+        tagTemplate: { ...template, warranty: { ...template?.warranty, text: warranty.trim() } },
+      }
+      const canvas = renderTag(product, { ...settings, ...snapshot })
       const image = canvas.toDataURL()
-      log([{ ...product, qty: 1, unit: 'piece', labelSettings: { labelSize: settings.labelSize, labelShowPrice: settings.labelShowPrice, tagTemplate: settings.tagTemplate ?? {} } }])
+      log([{ ...product, qty: 1, unit: 'piece', labelSettings: snapshot }])
       setLabel({ canvas, image, product })
       setBarcode(product.barcode)
       setMessage('')
@@ -62,6 +70,9 @@ export default function Barcodes({ original }: { original?: BarcodeLogEntry }) {
       <label>{t('barcode')}<input className={field} value={barcode} placeholder={ur ? 'خودکار کوڈ کے لیے خالی چھوڑیں' : 'Leave blank to generate a code'} onChange={e => setBarcode(e.target.value)} /></label>
       <label>{ur ? 'بارکوڈ کے نیچے حروف' : 'Letters under barcode'}
         <input className={field} dir="auto" value={letterCode} placeholder="UCFF ( ZHFF )" onChange={e => setLetterCode(e.target.value)} />
+      </label>
+      <label>{ur ? 'وارنٹی' : 'Warranty'}
+        <input className={field} value={warranty} placeholder={ur ? 'بغیر وارنٹی کے لیے خالی چھوڑیں' : 'Leave blank for no warranty'} onChange={e => setWarranty(e.target.value)} />
       </label>
       <button className="rounded-xl bg-primary text-white py-3 font-bold">{t('generateBarcode')}</button>
     </form>
