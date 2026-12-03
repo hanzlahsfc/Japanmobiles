@@ -80,6 +80,7 @@ button:disabled { opacity: 0.45; }
 .invoice-paper { background: white; color: black; font: 14px/1.35 Arial,sans-serif; padding: 12px; overflow-wrap: anywhere; }
 .invoice-paper header, .invoice-paper footer { text-align: center; }
 .invoice-paper header strong { font-size: 1.5em; display:block; }
+.invoice-paper header .invoice-japan { font-family:Georgia,serif; font-size:1.8em; }
 .invoice-paper header img { max-height:48px; max-width:120px; margin:0 auto 4px; }
 .invoice-paper h2 { font:bold 1.15em Georgia,serif; text-decoration:underline; margin:8px 0; }
 .invoice-pair, .invoice-summary dl div { display:flex; justify-content:space-between; gap:6px; }

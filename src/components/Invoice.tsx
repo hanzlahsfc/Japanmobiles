@@ -9,10 +9,12 @@ export default function Invoice({ bill, settings }: { bill: Bill; settings: Sett
   const balance = Math.round((bill.total - received) * 100) / 100
   const previous = details?.previousBalance ?? 0
   const shop = settings.shopName && settings.shopName !== 'My Shop' ? settings.shopName : 'Japan Mobiles & Accessories'
+  const japanHeading = /^japan(?: mobiles?(?:\s*&\s*accessories)?)?$/i.test(shop.trim())
   return <article className="invoice-paper" dir={settings.language === 'ur' ? 'rtl' : 'ltr'}>
     <header>
       {settings.receiptShowLogo && settings.shopLogo && <img src={settings.shopLogo} alt="" />}
-      <strong>{shop}</strong>
+      <strong className={japanHeading ? 'invoice-japan' : undefined}>{japanHeading ? 'Japan' : shop}</strong>
+      {japanHeading && <div>Mobiles &amp; Accessories</div>}
       {settings.address && <div>{settings.address}</div>}
       {settings.phone && <div>{label('Phone', 'فون')}: {settings.phone}</div>}
       <h2>{label('SALES INVOICE', 'سیلز انوائس')}</h2>

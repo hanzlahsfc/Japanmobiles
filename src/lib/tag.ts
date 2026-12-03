@@ -5,7 +5,7 @@ import { stripEmoji } from './bill'
 type ElementStyle = { x: number; y: number; size: number; text: string }
 export const tagDefaults = {
   title: { text: 'Japan', x: 50, y: 17, size: 34 },
-  subtitle: { text: 'Mobile & Accessories', x: 50, y: 33, size: 19 },
+  subtitle: { text: 'Mobiles & Accessories', x: 50, y: 33, size: 19 },
   product: { text: '{name} {price}', x: 50, y: 47, size: 13 },
   bars: { text: '{barcode}', x: 50, y: 61, size: 33 },
   caption: { text: '{barcode}', x: 50, y: 73, size: 15 },
@@ -15,6 +15,14 @@ export const tagDefaults = {
 export type TagKey = keyof typeof tagDefaults
 export type TagTemplate = Partial<Record<TagKey, Partial<ElementStyle>>> & { underline?: boolean; pricePrefix?: string; barcodeWidth?: number }
 export type TagProduct = Pick<Product, 'name' | 'price' | 'barcode'> & { letterCode?: string }
+
+export function tagElement(template: TagTemplate, key: TagKey) {
+  const element = { ...tagDefaults[key], ...template[key] }
+  if (key === 'subtitle' && element.text === 'Mobile & Accessories') {
+    element.text = tagDefaults.subtitle.text
+  }
+  return element
+}
 
 export function renderTag(p: TagProduct, settings: Settings, now = new Date()) {
   const template = settings.tagTemplate ?? {}
@@ -35,7 +43,7 @@ export function renderTag(p: TagProduct, settings: Settings, now = new Date()) {
   ctx.textBaseline = 'middle'
   ctx.fillStyle = 'black'
   for (const key of Object.keys(tagDefaults) as TagKey[]) {
-    const el = { ...tagDefaults[key], ...template[key] }
+    const el = tagElement(template, key)
     const x = Math.round(el.x / 100 * canvas.width)
     const y = Math.round(el.y / 100 * canvas.height)
     const available = 2 * Math.min(x, canvas.width - x) - 4

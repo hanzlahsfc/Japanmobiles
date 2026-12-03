@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useStore } from '../store'
 import { useLang } from '../useLang'
-import { renderTag, tagDefaults, type TagKey } from '../lib/tag'
+import { renderTag, tagDefaults, tagElement, type TagKey } from '../lib/tag'
 
 const sample = { name: '40watt 3 Pin Original NFC', price: 8000, barcode: 'UCFFZHFF', id: '' }
 const labels = {
@@ -17,7 +17,7 @@ export default function TagEditor() {
   const [id, setId] = useState('')
   const product = generated.find(p => p.id === id) ?? sample
   const template = settings.tagTemplate ?? {}
-  const el = { ...tagDefaults[key], ...template[key] }
+  const el = tagElement(template, key)
   const edit = (patch: Partial<typeof el>) => update({ tagTemplate: { ...template, [key]: { ...el, ...patch } } })
   const preview = useMemo(() => {
     try { return { url: renderTag(product, settings).toDataURL() } }
