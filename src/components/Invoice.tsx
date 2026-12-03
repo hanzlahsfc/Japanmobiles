@@ -38,6 +38,9 @@ export default function Invoice({ bill, settings }: { bill: Bill; settings: Sett
     </div>
     <p>{label('Remarks','ریمارکس')}: {details?.remarks}</p>
     <div className="invoice-pair"><span>{label('Prepared By','تیار کنندہ')}: {details?.preparedBy}</span><span>{label('Modified By','ترمیم کنندہ')}:</span></div>
-    <footer>{settings.footer || label('THANK YOU','شکریہ')}</footer>
+    <footer>
+      {settings.footer || label('THANK YOU','شکریہ')}
+      <small className="invoice-credit" lang="en" dir="ltr">Designed by cemzlah.com</small>
+    </footer>
   </article>
 }

@@ -94,6 +94,7 @@ button:disabled { opacity: 0.45; }
 .invoice-summary dl div:nth-child(2), .invoice-summary dl div:last-child { border-top:1px solid; margin-top:3px; padding-top:3px; }
 .invoice-paper p { border-top:2px solid; margin:6px 0 12px; }
 .invoice-paper footer { font-weight:bold; margin:8px 0; }
+.invoice-credit { display:block; margin-top:4px; color:#606060; font-size:0.75em; font-weight:400; }
 /* Thermal receipt print */
 @media print {
   body * { visibility: hidden; }
