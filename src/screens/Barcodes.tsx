@@ -7,15 +7,23 @@ import { renderTag, type TagProduct } from '../lib/tag'
 import { printTag } from '../lib/labelpos'
 import { anyPrinterConnected } from '../lib/printer'
 
-export default function Barcodes() {
+import type { BarcodeLogEntry } from '../types'
+
+export default function Barcodes({ original }: { original?: BarcodeLogEntry }) {
   const { t, lang } = useLang()
   const settings = useStore(s => s.settings)
   const log = useStore(s => s.logBarcodes)
-  const [name, setName] = useState('')
-  const [price, setPrice] = useState('')
-  const [barcode, setBarcode] = useState('')
-  const [letterCode, setLetterCode] = useState('')
-  const [label, setLabel] = useState<{ canvas: HTMLCanvasElement; image: string; product: TagProduct } | null>(null)
+  const [name, setName] = useState(original?.name ?? '')
+  const [price, setPrice] = useState(original ? String(original.price) : '')
+  const [barcode, setBarcode] = useState(original?.barcode ?? '')
+  const [letterCode, setLetterCode] = useState(original?.letterCode ?? '')
+  const [label, setLabel] = useState<{ canvas: HTMLCanvasElement; image: string; product: TagProduct } | null>(() => {
+    if (!original) return null
+    try {
+      const canvas = renderTag(original, { ...settings, ...original.labelSettings }, new Date(original.at))
+      return { canvas, image: canvas.toDataURL(), product: original }
+    } catch { return null }
+  })
   const [message, setMessage] = useState('')
   const [printing, setPrinting] = useState(false)
   const ur = lang === 'ur'
@@ -27,7 +35,7 @@ export default function Barcodes() {
     try {
       const canvas = renderTag(product, settings)
       const image = canvas.toDataURL()
-      log([{ ...product, qty: 1, unit: 'piece' }])
+      log([{ ...product, qty: 1, unit: 'piece', labelSettings: { labelSize: settings.labelSize, labelShowPrice: settings.labelShowPrice, tagTemplate: settings.tagTemplate ?? {} } }])
       setLabel({ canvas, image, product })
       setBarcode(product.barcode)
       setMessage('')

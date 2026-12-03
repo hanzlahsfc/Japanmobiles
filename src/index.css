@@ -76,6 +76,23 @@ button:disabled { opacity: 0.45; }
   background: radial-gradient(circle, rgba(212,245,107,0.38) 0%, rgba(146,226,179,0.22) 45%, transparent 72%);
 }
 
+/* Sales invoice preview and thermal paper */
+.invoice-paper { background: white; color: black; font: 14px/1.35 Arial,sans-serif; padding: 12px; overflow-wrap: anywhere; }
+.invoice-paper header, .invoice-paper footer { text-align: center; }
+.invoice-paper header strong { font-size: 1.5em; display:block; }
+.invoice-paper header img { max-height:48px; max-width:120px; margin:0 auto 4px; }
+.invoice-paper h2 { font:bold 1.15em Georgia,serif; text-decoration:underline; margin:8px 0; }
+.invoice-pair, .invoice-summary dl div { display:flex; justify-content:space-between; gap:6px; }
+.invoice-paper table { width:100%; border-collapse:collapse; margin:5px 0; border-block:2px solid; }
+.invoice-paper thead { border-bottom:1px solid; }
+.invoice-paper td, .invoice-paper th { padding:3px 1px; vertical-align:top; text-align:start; }
+.invoice-paper td:nth-child(n+3), .invoice-paper th:nth-child(n+3) { text-align:end; }
+.invoice-summary { display:grid; grid-template-columns:1fr 2fr; gap:3px; align-items:start; }
+.invoice-summary > div, .invoice-summary dl { border:1px solid; padding:4px; }
+.invoice-summary dl div:first-child, .invoice-summary dl div:last-child { font-weight:bold; }
+.invoice-summary dl div:nth-child(2), .invoice-summary dl div:last-child { border-top:1px solid; margin-top:3px; padding-top:3px; }
+.invoice-paper p { border-top:2px solid; margin:6px 0 12px; }
+.invoice-paper footer { font-weight:bold; margin:8px 0; }
 /* Thermal receipt print */
 @media print {
   body * { visibility: hidden; }

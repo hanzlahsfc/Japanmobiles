@@ -10,6 +10,7 @@ export interface Product {
 }
 
 export interface CartLine {
+  code?: string
   key: string
   productId?: string
   name: string
@@ -21,6 +22,7 @@ export interface CartLine {
 export type PayMethod = 'cash' | 'qr' | 'credit'
 
 export interface BillItem {
+  code?: string
   name: string
   qty: number
   unit: Unit
@@ -29,6 +31,7 @@ export interface BillItem {
 }
 
 export interface BarcodeLogEntry {
+  labelSettings?: Pick<Settings, 'labelSize' | 'labelShowPrice' | 'tagTemplate'>
   letterCode?: string
   id: string
   name: string
@@ -39,7 +42,16 @@ export interface BarcodeLogEntry {
   at: string // ISO timestamp of generation/print
 }
 
+export interface InvoiceDetails {
+  courier?: string
+  remarks?: string
+  received?: number
+  previousBalance?: number
+  preparedBy?: string
+}
+
 export interface Bill {
+  invoice?: InvoiceDetails
   id: string
   no: number
   date: string // ISO

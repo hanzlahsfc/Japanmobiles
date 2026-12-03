@@ -38,11 +38,11 @@ interface State {
   deleteProduct: (id: string) => void
   findByBarcode: (code: string) => Product | undefined
   addToCart: (p: Product, qty?: number) => void
-  addCustomToCart: (name: string, unit: Unit, price: number, qty?: number) => void
+  addCustomToCart: (name: string, unit: Unit, price: number, qty?: number, code?: string) => void
   setQty: (key: string, qty: number) => void
   removeLine: (key: string) => void
   clearCart: () => void
-  checkout: (payMethod: Bill['payMethod'], discountType: Bill['discountType'], discountValue: number, customer?: string) => Bill
+  checkout: (payMethod: Bill['payMethod'], discountType: Bill['discountType'], discountValue: number, customer?: string, invoice?: Bill['invoice'], draft?: CartLine[]) => Bill
   logBarcodes: (entries: Omit<BarcodeLogEntry, 'id' | 'at'>[]) => void
   updateSettings: (patch: Partial<Settings>) => void
   importAll: (data: { products: Product[]; bills: Bill[]; barcodeLog?: BarcodeLogEntry[]; settings?: Partial<Settings>; billSeq?: number }) => void
@@ -89,6 +89,20 @@ export const calcAmount = (l: { qty: number; price: number; unit: Unit }) => {
 }
 
 export const lineAmount = calcAmount
+
+export function invoiceTotals(lines: CartLine[], discountType: Bill['discountType'], rawDiscountValue: number) {
+  const subtotal = Math.round(lines.reduce((a, l) => a + calcAmount(l), 0) * 100) / 100
+  let discountValue = Math.max(0, safeNum(rawDiscountValue))
+  if (discountType === 'pct') discountValue = Math.min(100, discountValue)
+  if (discountType === 'none') discountValue = 0
+
+  let discountAmount = 0
+  if (discountType === 'pct') discountAmount = (subtotal * discountValue) / 100
+  if (discountType === 'flat') discountAmount = discountValue
+  discountAmount = Math.min(Math.round(discountAmount * 100) / 100, subtotal)
+  const total = Math.max(0, Math.round((subtotal - discountAmount) * 100) / 100)
+  return { subtotal, discountValue, discountAmount, total }
+}
 
 export const useStore = create<State>()(
   persist(
@@ -168,13 +182,14 @@ export const useStore = create<State>()(
           }
         }),
 
-      addCustomToCart: (name, unit, price, qty = 1) =>
+      addCustomToCart: (name, unit, price, qty = 1, code) =>
         set((s) => ({
           cart: [
             ...s.cart,
             {
               key: uid(),
               name: name.trim(),
+              code,
               unit,
               qty: Math.max(0.01, safeNum(qty, 1)),
               price: Math.max(0, safeNum(price)),
@@ -194,25 +209,19 @@ export const useStore = create<State>()(
 
       clearCart: () => set({ cart: [] }),
 
-      checkout: (payMethod, discountType, rawDiscountValue, customer) => {
+      checkout: (payMethod, discountType, rawDiscountValue, customer, invoice, draft) => {
         const s = get()
-        const subtotal = Math.round(s.cart.reduce((a, l) => a + calcAmount(l), 0) * 100) / 100
-        let discountValue = Math.max(0, safeNum(rawDiscountValue))
-        if (discountType === 'pct') discountValue = Math.min(100, discountValue)
-        if (discountType === 'none') discountValue = 0
-
-        let discountAmount = 0
-        if (discountType === 'pct') discountAmount = (subtotal * discountValue) / 100
-        if (discountType === 'flat') discountAmount = discountValue
-        discountAmount = Math.min(Math.round(discountAmount * 100) / 100, subtotal)
-        const total = Math.max(0, Math.round((subtotal - discountAmount) * 100) / 100)
+        const lines = draft ?? s.cart
+        const { subtotal, discountValue, discountAmount, total } = invoiceTotals(lines, discountType, rawDiscountValue)
         const trimmedCustomer = customer?.trim() || undefined
 
         const bill: Bill = {
           id: uid(),
           no: Math.max(1, Math.floor(safeNum(s.billSeq, 1))),
           date: new Date().toISOString(),
-          items: s.cart.map((l) => ({
+          invoice,
+          items: lines.map((l) => ({
+            code: l.code,
             name: l.name,
             qty: l.qty,
             unit: l.unit,
@@ -227,7 +236,7 @@ export const useStore = create<State>()(
           payMethod,
           customer: trimmedCustomer,
         }
-        set({ bills: [bill, ...s.bills], billSeq: bill.no + 1, cart: [] })
+        set({ bills: [bill, ...s.bills], billSeq: bill.no + 1, cart: draft ? s.cart : [] })
         return bill
       },
 

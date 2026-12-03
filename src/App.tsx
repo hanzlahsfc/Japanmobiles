@@ -152,7 +152,7 @@ export default function App() {
           {tab === 'barcodes' && <Barcodes />}
           <Suspense fallback={<TabFallback />}>
             {tab === 'receipts' && <Receipts />}
-            {tab === 'history' && <History />}
+            {tab === 'history' && <History openReceipt={() => setTab('receipts')} />}
             {tab === 'settings' && <SettingsScreen />}
           </Suspense>
         </div>

@@ -82,7 +82,8 @@ const billRow = (b: Bill, sid: string, now: string) => ({
   shop_id: sid,
   no: Math.max(1, Math.floor(safeNum(b.no, 1))),
   date: b.date,
-  items: b.items,
+  // Store optional invoice fields with the first JSON line so older clients can still read the items array.
+  items: b.items.map((item, index) => index === 0 && b.invoice ? { ...item, invoice: b.invoice } : item),
   subtotal: safeNum(b.subtotal),
   discount_type: b.discountType,
   discount_value: safeNum(b.discountValue),
@@ -257,6 +258,7 @@ function mapRemoteBill(r: Record<string, unknown>): Bill {
     no: Math.max(1, Math.floor(safeNum(r.no, 1))),
     date: String(r.date),
     items: Array.isArray(r.items) ? (r.items as Bill['items']) : [],
+    invoice: Array.isArray(r.items) ? r.items[0]?.invoice : undefined,
     subtotal: safeNum(r.subtotal),
     discountType: (r.discount_type as Bill['discountType']) || 'none',
     discountValue: safeNum(r.discount_value),

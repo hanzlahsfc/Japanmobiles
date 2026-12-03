@@ -4,7 +4,7 @@ import { btSendRaw } from './blepos'
 import { serialSend } from './labelSerial'
 import type { Settings } from '../types'
 
-export async function printTag(canvas: HTMLCanvasElement, output?: Settings['labelOutput']): Promise<void> {
+export async function printTag(canvas: HTMLCanvasElement, output?: Settings['labelOutput'], kind: 'label' | 'receipt' = 'label'): Promise<void> {
   const W = canvas.width
   const H = canvas.height
   const ctx = canvas.getContext('2d')!
@@ -45,5 +45,5 @@ export async function printTag(canvas: HTMLCanvasElement, output?: Settings['lab
   const feed = new Uint8Array([0x0a, 0x0a, 0x1d, 0x56, 0x00]) // LF LF partial feed/cut-ish
   const out = new Uint8Array(raster.length + feed.length)
   out.set(raster); out.set(feed, raster.length)
-  await sendRawTo('label', out)
+  await sendRawTo(kind, out)
 }

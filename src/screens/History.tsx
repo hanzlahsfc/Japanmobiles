@@ -1,13 +1,15 @@
 import { useMemo, useState } from 'react'
 import { useStore } from '../store'
 import { useLang } from '../useLang'
-import type { Bill } from '../types'
+import Barcodes from './Barcodes'
+import Receipts from './Receipts'
+import type { Bill, BarcodeLogEntry } from '../types'
 import { formatBillDate, unitLabel } from '../lib/bill'
 import ReceiptModal from '../components/ReceiptModal'
 
 const PAGE_SIZE = 30
 
-export default function History() {
+export default function History({ openReceipt }: { openReceipt: () => void }) {
   const { t, lang } = useLang()
   const bills = useStore((s) => s.bills)
   const barcodeLog = useStore((s) => s.barcodeLog)
@@ -15,6 +17,12 @@ export default function History() {
   const [tab, setTab] = useState<'receipts' | 'barcodes'>('receipts')
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
   const [view, setView] = useState<Bill | null>(null)
+
+  const [reuseLabel, setReuseLabel] = useState<BarcodeLogEntry | null>(null)
+  const [reuseBill, setReuseBill] = useState<Bill | null>(null)
+  const addLine = useStore(s => s.addCustomToCart)
+  const actions = 'rounded-lg border border-border px-3 py-2 text-xs font-bold text-primary'
+  const ur = lang === 'ur'
 
   const visibleBills = useMemo(() => bills.slice(0, visibleCount), [bills, visibleCount])
   const remainingBills = Math.max(0, bills.length - visibleBills.length)
@@ -24,6 +32,15 @@ export default function History() {
   const switchTab = (next: 'receipts' | 'barcodes') => {
     setTab(next)
     setVisibleCount(PAGE_SIZE)
+  }
+
+  if (reuseLabel || reuseBill) {
+    const close = () => { setReuseLabel(null); setReuseBill(null) }
+    return <div className="p-3">
+      <button className={actions} onClick={close}>← {t('history')}</button>
+      {reuseLabel && <Barcodes original={reuseLabel} />}
+      {reuseBill && <Receipts original={reuseBill} onDone={close} />}
+    </div>
   }
 
   return (
@@ -60,6 +77,10 @@ export default function History() {
                     {b.customer ? ` · ${b.customer}` : ''}
                   </div>
                 </button>
+                <div className="mt-2 flex gap-2">
+                  <button className={actions} onClick={() => setView(b)}>{ur ? 'دیکھیں / پرنٹ کریں' : 'View / print'}</button>
+                  <button className={actions} onClick={() => setReuseBill(b)}>{ur ? 'انوائس کی نقل' : 'Copy to new invoice'}</button>
+                </div>
               </li>
             ))}
             {bills.length === 0 && <li className="text-center text-muted-foreground text-sm py-10">{t('noBills')}</li>}
@@ -90,6 +111,10 @@ export default function History() {
                   <div className="font-semibold text-sm truncate">{e.name}</div>
                   <div className="text-xs text-muted-foreground">
                     {e.barcode}{e.letterCode && e.letterCode !== e.barcode ? ` · ${e.letterCode}` : ''} · Rs {e.price}/{unitLabel(e.unit, lang)} · {formatBillDate(e.at)}
+                  </div>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <button className={actions} onClick={() => setReuseLabel(e)}>{ur ? 'دوبارہ استعمال / پرنٹ' : 'Reuse / print label'}</button>
+                    <button className={actions} onClick={() => { addLine(e.name, e.unit, e.price, 1, e.barcode); openReceipt() }}>{ur ? 'رسید میں شامل کریں' : 'Add to receipt'}</button>
                   </div>
                 </div>
               </li>

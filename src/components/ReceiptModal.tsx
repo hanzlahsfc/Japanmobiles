@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Bill, Settings } from '../types'
-import { billHtml, billText, formatBillDate, unitLabel } from '../lib/bill'
-import { receiptPrinterConnected, printReceiptLines } from '../lib/printer'
+import Invoice from './Invoice'
+import { printTag } from '../lib/labelpos'
+import { receiptPrinterConnected } from '../lib/printer'
 import { useLang } from '../useLang'
 
 export default function ReceiptModal({
@@ -16,14 +17,15 @@ export default function ReceiptModal({
   onClose: () => void
   closeLabel?: string
 }) {
-  const { t, lang } = useLang()
-  const [printed, setPrinted] = useState('')
+  const { t } = useLang()
+  const paper = useRef<HTMLDivElement>(null)
+  const [printed, setPrinted] = useState(false)
   const [printing, setPrinting] = useState(false)
   const [printNote, setPrintNote] = useState<{ billId: string; kind: 'ok' | 'err'; text: string } | null>(null)
 
   useEffect(() => {
     if (!printed) return
-    const onAfterPrint = () => setPrinted('')
+    const onAfterPrint = () => setPrinted(false)
     window.addEventListener('afterprint', onAfterPrint)
     return () => window.removeEventListener('afterprint', onAfterPrint)
   }, [printed])
@@ -38,7 +40,12 @@ export default function ReceiptModal({
     setPrintNote(null)
     if (receiptPrinterConnected()) {
       try {
-        await printReceiptLines(billText(bill, settings).split('\n'))
+        const { toCanvas } = await import('html-to-image')
+        const node = paper.current!
+        await Promise.all(Array.from(node.querySelectorAll('img'), img => img.decode()))
+        const canvas = await toCanvas(node, { pixelRatio: 1, canvasWidth: 384,
+          canvasHeight: Math.ceil(node.offsetHeight * 384 / node.offsetWidth), backgroundColor: 'white', skipFonts: true })
+        await printTag(canvas, undefined, 'receipt')
         setPrintNote({ billId: bill.id, kind: 'ok', text: 'Sent to thermal printer.' })
         setPrinting(false)
         return
@@ -50,7 +57,7 @@ export default function ReceiptModal({
         })
       }
     }
-    setPrinted(billHtml(bill, settings))
+    setPrinted(true)
     setTimeout(() => {
       document.body.classList.remove('label-print')
       window.print()
@@ -66,41 +73,7 @@ export default function ReceiptModal({
       onClick={(e) => { if (e.target === e.currentTarget) onClose() }}
     >
       <div className="bg-card w-full max-w-lg rounded-t-2xl sm:rounded-2xl p-5 animate-slide-up max-h-[92dvh] overflow-y-auto">
-        <div className="text-center mb-3">
-          <div className="text-2xl">✓</div>
-          <h2 className="text-lg font-bold">{t('billNo')} {bill.no}</h2>
-          <div className="text-sm text-muted-foreground">
-            {formatBillDate(bill.date)} ·{' '}
-            {bill.payMethod === 'cash' ? t('payCash') : bill.payMethod === 'qr' ? t('payQr') : t('payCredit')}
-            {bill.customer ? ` · ${bill.customer}` : ''}
-          </div>
-        </div>
-
-        <div className="border border-border rounded-xl divide-y divide-border text-sm mb-4">
-          {bill.items.map((it, i) => (
-            <div key={i} className="flex justify-between px-3 py-2">
-              <span>
-                {it.name}
-                <span className="text-muted-foreground">
-                  {' '}· {it.qty} {unitLabel(it.unit, lang)}
-                </span>
-              </span>
-              <span className="font-medium">Rs {it.amount.toLocaleString('en-PK')}</span>
-            </div>
-          ))}
-          <div className="flex justify-between px-3 py-2 text-muted-foreground">
-            <span>{t('subtotal')}</span><span>Rs {bill.subtotal.toLocaleString('en-PK')}</span>
-          </div>
-          {bill.discountAmount > 0 && (
-            <div className="flex justify-between px-3 py-2 text-primary">
-              <span>{t('discount')}</span><span>-Rs {bill.discountAmount.toLocaleString('en-PK')}</span>
-            </div>
-          )}
-          <div className="flex justify-between px-3 py-2 font-bold text-base">
-            <span>{t('total')}</span><span className="text-primary">Rs {bill.total.toLocaleString('en-PK')}</span>
-          </div>
-        </div>
-
+        <div ref={paper}><Invoice bill={bill} settings={settings} /></div>
         {activeNote && (
           <p className={`text-xs mb-3 text-center font-medium ${activeNote.kind === 'err' ? 'text-destructive' : 'text-primary'}`}>
             {activeNote.text}
@@ -121,7 +94,7 @@ export default function ReceiptModal({
       </div>
 
       {/* thermal print target (portaled to body so print layout isn't clipped by modal) */}
-      {printed && createPortal(<div id="receipt-print" dangerouslySetInnerHTML={{ __html: printed }} />, document.body)}
+      {printed && createPortal(<div id="receipt-print"><Invoice bill={bill} settings={settings} /></div>, document.body)}
     </div>
   )
 }
