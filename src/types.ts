@@ -66,6 +66,7 @@ export interface Settings {
   shopName: string
   shopLogo: string // dataURL logo shown on receipts
   receiptTransport: '' | 'usb' | 'bt' // which connected printer prints receipts
+  labelOutput?: 'auto' | 'driver' | 'speedx-usb' | 'speedx-ble' | 'speedx-serial'
   labelTransport: '' | 'usb' | 'bt' // which connected printer prints tag labels
   phone: string
   address: string

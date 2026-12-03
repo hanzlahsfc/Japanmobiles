@@ -182,15 +182,16 @@ export default function Products() {
       unit: p.unit,
       qty: 1,
     }))
-    if (anyPrinterConnected()) {
+    if (settings.labelOutput?.startsWith('speedx-') || (settings.labelOutput !== 'driver' && anyPrinterConnected())) {
       const failures: string[] = []
       const printedEntries = []
       for (const [index, p] of items.entries()) {
         try {
-          await printTag(renderTag(p, settings))
+          await printTag(renderTag(p, settings), settings.labelOutput)
           printedEntries.push(logEntries[index])
         } catch (err) {
           failures.push(`${p.name}: ${err instanceof Error ? err.message : String(err)}`)
+          if (settings.labelOutput?.startsWith('speedx-')) break
         }
       }
       setPrinting(false)

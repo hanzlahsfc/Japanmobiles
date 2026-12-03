@@ -31,7 +31,7 @@ export function onBtDisconnect(cb: () => void): () => void {
 export async function connectBtPrinter(): Promise<string> {
   if (!btSupported || !navigator.bluetooth) throw new Error('Web Bluetooth not supported')
   const picked = await navigator.bluetooth.requestDevice({
-    filters: [{ services: SERVICE_UUIDS as BluetoothServiceUUID[] }],
+    filters: [...SERVICE_UUIDS.map(uuid => ({ services: [uuid] })), { namePrefix: 'SP-690' }, { namePrefix: 'Speed' }, { namePrefix: 'SPEED' }],
     optionalServices: SERVICE_UUIDS as BluetoothServiceUUID[],
   })
   const server = await picked.gatt!.connect()

@@ -1,6 +1,10 @@
 import { sendRawTo } from './printer'
+import { usbSendRaw } from './escpos'
+import { btSendRaw } from './blepos'
+import { serialSend } from './labelSerial'
+import type { Settings } from '../types'
 
-export async function printTag(canvas: HTMLCanvasElement): Promise<void> {
+export async function printTag(canvas: HTMLCanvasElement, output?: Settings['labelOutput']): Promise<void> {
   const W = canvas.width
   const H = canvas.height
   const ctx = canvas.getContext('2d')!
@@ -23,6 +27,20 @@ export async function printTag(canvas: HTMLCanvasElement): Promise<void> {
       }
       raster[8 + y * rowBytes + x] = b
     }
+  }
+  if (output === 'speedx-usb' || output === 'speedx-ble' || output === 'speedx-serial') {
+    const enc = new TextEncoder()
+    // The label canvas uses 8 dots/mm. In TSPL overwrite mode a set bit is white.
+    const header = enc.encode(`SIZE ${W / 8} mm,${H / 8} mm\r\nCLS\r\nBITMAP 0,0,${rowBytes},${H},0,`)
+    const pixels = raster.subarray(8)
+    const footer = enc.encode('\r\nPRINT 1,1\r\n')
+    const job = new Uint8Array(header.length + pixels.length + footer.length)
+    job.set(header)
+    for (let i = 0; i < pixels.length; i++) job[header.length + i] = pixels[i] ^ 0xff
+    job.set(footer, header.length + pixels.length)
+    if (output === 'speedx-usb') return usbSendRaw(job)
+    if (output === 'speedx-ble') return btSendRaw(job)
+    return serialSend(job)
   }
   const feed = new Uint8Array([0x0a, 0x0a, 0x1d, 0x56, 0x00]) // LF LF partial feed/cut-ish
   const out = new Uint8Array(raster.length + feed.length)

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Bill, Settings } from '../types'
 import { billHtml, billText, formatBillDate, unitLabel, whatsappUrl } from '../lib/bill'
-import { anyPrinterConnected, printReceiptLines } from '../lib/printer'
+import { receiptPrinterConnected, printReceiptLines } from '../lib/printer'
 import { useLang } from '../useLang'
 
 export default function ReceiptModal({
@@ -47,7 +47,7 @@ export default function ReceiptModal({
     if (printing) return
     setPrinting(true)
     setPrintNote(null)
-    if (anyPrinterConnected()) {
+    if (receiptPrinterConnected()) {
       try {
         await printReceiptLines(billText(bill, settings).split('\n'))
         setPrintNote({ billId: bill.id, kind: 'ok', text: 'Sent to thermal printer.' })

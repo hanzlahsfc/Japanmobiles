@@ -1,3 +1,6 @@
+import { renderTag } from '../lib/tag'
+import { printTag } from '../lib/labelpos'
+import { connectSerial, disconnectSerial, serialConnected, serialSupported } from '../lib/labelSerial'
 import TagEditor from '../components/TagEditor'
 import { memo, useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { useStore } from '../store'
@@ -54,6 +57,9 @@ export default function SettingsScreen() {
 
   const [printerName, setPrinterName] = useState(() => usbDeviceName())
   const [btName, setBtName] = useState(() => btDeviceName())
+  const [serialOpen, setSerialOpen] = useState(serialConnected)
+  const output = settings.labelOutput ?? 'auto'
+  const ur = settings.language === 'ur'
   const [printerBusy, setPrinterBusy] = useState(false)
   const [printerMsg, setPrinterMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
   const [qrMsg, setQrMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
@@ -493,6 +499,42 @@ export default function SettingsScreen() {
       <section className="card-ios p-4 mb-4">
         <h3 className="font-bold mb-1">{t('printer')}</h3>
         <p className="text-xs text-muted-foreground mb-3">{t('printerHint')}</p>
+        <label className="block text-sm font-semibold mb-3">
+          {ur ? 'بارکوڈ لیبل پرنٹر' : 'Barcode label printer'}
+          <select className="mt-1 block w-full border border-border rounded-xl p-2 bg-card" value={output}
+            disabled={printerBusy}
+            onChange={e => { updateSettings({ labelOutput: e.target.value as Settings['labelOutput'] }); setPrinterMsg(null) }}>
+            <option value="auto">{ur ? 'خودکار' : 'Automatic (ESC/POS)'}</option>
+            <option value="driver">Speed-X SP-690UB · {ur ? 'سسٹم پرنٹ ڈائیلاگ' : 'System print dialog / driver'}</option>
+            {usbSupported && <option value="speedx-usb">Speed-X SP-690UB · USB (TSPL)</option>}
+            {btSupported && <option value="speedx-ble">Speed-X SP-690UB · Bluetooth LE (TSPL)</option>}
+            {serialSupported && <option value="speedx-serial">Speed-X SP-690UB · Bluetooth Classic (TSPL)</option>}
+          </select>
+        </label>
+        {output === 'driver' && <p className="mb-3 text-xs">{ur ? 'پرنٹر کا ڈرائیور انسٹال کریں۔ پروڈکٹس سے لیبل پرنٹ کرتے وقت Speed-X اور درست کاغذ کا سائز منتخب کریں۔' : 'Install the Speed-X printer driver, then choose the SP-690UB and the matching paper size in the Products print dialog. Use 100% scale.'}</p>}
+        {output === 'speedx-serial' && <div className="mb-3">
+          <p className="text-xs mb-2">{ur ? 'پہلے کمپیوٹر کی بلوٹوتھ سیٹنگز میں پرنٹر پیئر کریں۔' : 'Pair the printer in your computer’s Bluetooth settings, then select its serial port.'}</p>
+          <button type="button" disabled={printerBusy} className="bg-muted px-3 py-2 rounded-lg text-sm" onClick={async () => {
+            setPrinterBusy(true)
+            try {
+              if (serialConnected()) await disconnectSerial()
+              else await connectSerial()
+              setSerialOpen(serialConnected())
+              setPrinterMsg(null)
+            } catch (err) { setPrinterMsg({ kind: 'err', text: String(err) }) }
+            finally { setPrinterBusy(false) }
+          }}>{serialOpen && serialConnected() ? t('disconnectPrinter') : t('connectBtPrinter')}</button>
+        </div>}
+        {output.startsWith('speedx-') && <button type="button" disabled={printerBusy}
+          className="mb-3 bg-primary text-white px-3 py-2 rounded-lg text-sm"
+          onClick={async () => {
+            setPrinterBusy(true)
+            try {
+              await printTag(renderTag({ name: 'SP-690UB', price: 0, barcode: 'TEST690' }, settings), output)
+              setPrinterMsg({ kind: 'ok', text: ur ? 'ٹیسٹ لیبل بھیج دیا گیا۔' : 'Test label sent. Scan it to check for TEST690.' })
+            } catch (err) { setPrinterMsg({ kind: 'err', text: String(err) }) }
+            finally { setPrinterBusy(false); setSerialOpen(serialConnected()) }
+          }}>{ur ? 'ٹیسٹ لیبل پرنٹ کریں' : 'Print test label'}</button>}
         {usbSupported ? (
           <div className="flex items-center gap-2">
             {printerName ? (
@@ -526,7 +568,7 @@ export default function SettingsScreen() {
                   setPrinterBusy(true)
                   setPrinterMsg(null)
                   try {
-                    const name = await connectPrinter()
+                    const name = await connectPrinter(output === 'speedx-usb')
                     setPrinterName(name)
                     setPrinterMsg({ kind: 'ok', text: `Connected to ${name}.` })
                   } catch (e) {
@@ -544,7 +586,7 @@ export default function SettingsScreen() {
         ) : (
           <p className="text-sm text-muted-foreground bg-muted rounded-xl p-3">{t('printerUnsupported')}</p>
         )}
-        {printerName && (
+        {printerName && output !== 'speedx-usb' && (
           <button
             type="button"
             disabled={printerBusy}
@@ -627,7 +669,7 @@ export default function SettingsScreen() {
           ) : (
             <p className="text-sm text-muted-foreground bg-muted rounded-xl p-3">{t('btUnsupported')}</p>
           )}
-          {btName && (
+          {btName && output !== 'speedx-ble' && (
             <button
               type="button"
               disabled={printerBusy}

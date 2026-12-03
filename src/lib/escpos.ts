@@ -8,17 +8,17 @@ let outEndpoint: number | null = null
 export const usbSupported = typeof navigator !== 'undefined' && 'usb' in navigator
 
 export function printerConnected() {
-  return !!device && iface !== null && outEndpoint !== null
+  return !!device?.opened && iface !== null && outEndpoint !== null
 }
 
 export function usbDeviceName() {
   return printerConnected() ? device?.productName || 'Thermal printer' : ''
 }
 
-export async function connectPrinter(): Promise<string> {
+export async function connectPrinter(labelPrinter = false): Promise<string> {
   if (!usbSupported) throw new Error('WebUSB not supported on this device')
   const picked = await navigator.usb.requestDevice({
-    filters: [{ classCode: 7 }], // printer class
+    filters: labelPrinter ? [{ classCode: 7 }, { classCode: 255 }] : [{ classCode: 7 }],
   })
   try {
     await picked.open()
@@ -27,7 +27,8 @@ export async function connectPrinter(): Promise<string> {
     let foundEndpoint: number | null = null
     // claim first printer interface that exposes an OUT endpoint
     for (const intf of picked.configuration!.interfaces) {
-      const outEp = intf.alternate.endpoints.find((e) => e.direction === 'out')
+      if (![7, 255].includes(intf.alternate.interfaceClass)) continue
+      const outEp = intf.alternate.endpoints.find((e) => e.direction === 'out' && e.type === 'bulk')
       if (outEp) {
         claimedIface = intf.interfaceNumber
         foundEndpoint = outEp.endpointNumber
@@ -76,7 +77,8 @@ export async function usbSendRaw(data: Uint8Array): Promise<void> {
   if (!device || outEndpoint === null) throw new Error('No USB printer connected')
   for (let i = 0; i < data.length; i += 4096) {
     const chunk = new Uint8Array(data.slice(i, i + 4096))
-    await device.transferOut(outEndpoint, chunk)
+    const result = await device.transferOut(outEndpoint, chunk)
+    if (result.status !== 'ok' || result.bytesWritten !== chunk.length) throw new Error('Incomplete USB transfer.')
   }
 }
 

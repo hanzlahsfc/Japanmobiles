@@ -8,13 +8,19 @@ export function anyPrinterConnected() {
 }
 
 function transportFor(kind: 'receipt' | 'label', s: Settings): '' | 'usb' | 'bt' {
+  const usb = printerConnected() && (kind !== 'receipt' || s.labelOutput !== 'speedx-usb')
+  const bt = btConnected() && (kind !== 'receipt' || s.labelOutput !== 'speedx-ble')
   const t = kind === 'receipt' ? s.receiptTransport : s.labelTransport
-  if (t === 'usb' && printerConnected()) return 'usb'
-  if (t === 'bt' && btConnected()) return 'bt'
+  if (t === 'usb' && usb) return 'usb'
+  if (t === 'bt' && bt) return 'bt'
   // fallback: whichever is connected
-  if (printerConnected()) return 'usb'
-  if (btConnected()) return 'bt'
+  if (usb) return 'usb'
+  if (bt) return 'bt'
   return ''
+}
+
+export function receiptPrinterConnected() {
+  return !!transportFor('receipt', useStore.getState().settings)
 }
 
 export async function printReceiptLines(lines: string[]): Promise<void> {
