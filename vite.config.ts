@@ -21,8 +21,9 @@ export default defineConfig({
         background_color: '#f8fafc',
         theme_color: '#334155',
         icons: [
-          { src: '/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
-          { src: '/icon-maskable.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'maskable' },
+          { src: '/japan-icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: '/japan-icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+          { src: '/japan-icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
     }),

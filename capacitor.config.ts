@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'com.hisabok.app',
-  appName: 'Hisabok',
+  appName: 'Japan Mobiles',
   webDir: 'dist'
 };
 
