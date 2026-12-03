@@ -14,7 +14,7 @@ export const tagDefaults = {
 } satisfies Record<string, ElementStyle>
 export type TagKey = keyof typeof tagDefaults
 export type TagTemplate = Partial<Record<TagKey, Partial<ElementStyle>>> & { underline?: boolean; pricePrefix?: string; barcodeWidth?: number }
-export type TagProduct = Pick<Product, 'name' | 'price' | 'barcode'> & { letterCode?: string }
+export type TagProduct = Pick<Product, 'name' | 'price' | 'barcode'> & { letterCode?: string; warrantyStart?: string; warrantyEnd?: string }
 
 export function tagElement(template: TagTemplate, key: TagKey) {
   const element = { ...tagDefaults[key], ...template[key] }
@@ -44,6 +44,15 @@ export function renderTag(p: TagProduct, settings: Settings, now = new Date()) {
   ctx.fillStyle = 'black'
   for (const key of Object.keys(tagDefaults) as TagKey[]) {
     const el = tagElement(template, key)
+    if (key === 'date' && p.warrantyStart && p.warrantyEnd) {
+      const dateText = (value: string) => value.split('-').reverse().join('/')
+      ctx.font = Math.round(12 * canvas.height / 240) + 'px sans-serif'
+      const x = canvas.width * el.x / 100
+      const width = 2 * Math.min(x, canvas.width - x) - 4
+      ctx.fillText('From ' + dateText(p.warrantyStart), x, canvas.height * 0.84, width)
+      ctx.fillText('To ' + dateText(p.warrantyEnd), x, canvas.height * 0.95, width)
+      continue
+    }
     const x = Math.round(el.x / 100 * canvas.width)
     const y = Math.round(el.y / 100 * canvas.height)
     const available = 2 * Math.min(x, canvas.width - x) - 4

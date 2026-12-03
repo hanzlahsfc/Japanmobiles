@@ -31,6 +31,8 @@ export interface BillItem {
 }
 
 export interface BarcodeLogEntry {
+  warrantyStart?: string
+  warrantyEnd?: string
   labelSettings?: Pick<Settings, 'labelSize' | 'labelShowPrice' | 'tagTemplate'>
   letterCode?: string
   id: string
