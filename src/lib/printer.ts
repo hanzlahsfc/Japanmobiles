@@ -1,4 +1,4 @@
-import { btConnected, btSendRaw } from './blepos'
+import { btConnected, btSendRaw, btSupported, connectBtPrinter } from './blepos'
 import { printerConnected, printLines, usbSendRaw } from './escpos'
 import { useStore } from '../store'
 import type { Settings } from '../types'
@@ -7,9 +7,20 @@ export function anyPrinterConnected() {
   return btConnected() || printerConnected()
 }
 
+export function isAndroidBrowser() {
+  return typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent)
+}
+
+export async function connectAndroidBluetoothPrinter(): Promise<void> {
+  if (!btSupported) {
+    throw new Error('Direct Bluetooth printing needs Chrome on Android. The system print dialog cannot connect to this printer.')
+  }
+  if (!btConnected()) await connectBtPrinter()
+}
+
 function transportFor(kind: 'receipt' | 'label', s: Settings): '' | 'usb' | 'bt' {
-  const usb = printerConnected() && (kind !== 'receipt' || s.labelOutput !== 'speedx-usb')
-  const bt = btConnected() && (kind !== 'receipt' || s.labelOutput !== 'speedx-ble')
+  const usb = printerConnected()
+  const bt = btConnected()
   const t = kind === 'receipt' ? s.receiptTransport : s.labelTransport
   if (t === 'usb' && usb) return 'usb'
   if (t === 'bt' && bt) return 'bt'

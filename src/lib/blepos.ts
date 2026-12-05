@@ -5,6 +5,7 @@
 const SERVICE_UUIDS = [
   '0000fff0-0000-1000-8000-00805f9b34fb', // HM-10 / most ESC/POS BLE printers
   '0000ff00-0000-1000-8000-00805f9b34fb',
+  '0000ffe0-0000-1000-8000-00805f9b34fb', // HM-10 UART service
   'e7810a71-73ae-499d-8c15-faa9aef0c3f2', // some POS printers
   '49535343-fe7d-4ae5-8fa9-9fafd205e455', // ISSC transparent serial
   '000018f0-0000-1000-8000-00805f9b34fb',
@@ -56,7 +57,7 @@ export async function connectBtPrinter(): Promise<string> {
     } catch { /* service not present */ }
   }
   picked.gatt?.disconnect()
-  throw new Error('No writable characteristic found. Is this a thermal printer?')
+  throw new Error('No compatible Bluetooth LE print service found. Bluetooth Classic printers need an Android app; Chrome cannot connect to them.')
 }
 
 export async function disconnectBtPrinter() {

@@ -5,7 +5,7 @@ import { useLang } from '../useLang'
 import { randomBarcode } from '../lib/labels'
 import { renderTag, tagElement, type TagProduct } from '../lib/tag'
 import { printTag } from '../lib/labelpos'
-import { anyPrinterConnected } from '../lib/printer'
+import { anyPrinterConnected, connectAndroidBluetoothPrinter, isAndroidBrowser } from '../lib/printer'
 
 import type { BarcodeLogEntry } from '../types'
 
@@ -59,7 +59,10 @@ export default function Barcodes({ original }: { original?: BarcodeLogEntry }) {
     if (!label || printing) return
     setPrinting(true)
     try {
-      if (settings.labelOutput?.startsWith('speedx-') || (settings.labelOutput !== 'driver' && anyPrinterConnected())) {
+      if (isAndroidBrowser() && settings.labelOutput !== 'speedx-usb') {
+        await connectAndroidBluetoothPrinter()
+        await printTag(label.canvas, 'speedx-ble')
+      } else if (settings.labelOutput?.startsWith('speedx-') || (settings.labelOutput !== 'driver' && anyPrinterConnected())) {
         await printTag(label.canvas, settings.labelOutput)
       } else {
         document.body.classList.add('label-print')
