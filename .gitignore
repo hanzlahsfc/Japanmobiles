@@ -11,3 +11,6 @@ android/.idea
 
 .vercel
 .env*
+
+# Supabase CLI local state
+supabase/.temp/
