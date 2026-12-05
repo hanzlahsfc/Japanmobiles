@@ -57,7 +57,7 @@ export default function ReceiptShare({ paper, bill, settings }: {
   return <div>
     <button type="button" disabled={!ready || sharing} onClick={() => void share()}
       className="w-full py-3 rounded-xl border border-primary text-primary font-semibold disabled:opacity-50">
-      {ur ? 'واٹس ایپ پر شیئر کریں' : 'Share to WhatsApp'}
+      {ur ? 'محفوظ کر کے بھیجیں' : 'Save & Send'}
     </button>
     {manual && ready && <div className="mt-2 text-sm" role="status">
       <p>{file

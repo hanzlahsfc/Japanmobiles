@@ -1,6 +1,6 @@
 import { sb, supabaseConfigError } from './supabase'
 import { defaultSettings, useStore } from '../store'
-import type { Bill, Product, Settings } from '../types'
+import type { Bill, BillItem, Product, Settings } from '../types'
 
 let initialized = false
 let started = false
@@ -82,8 +82,18 @@ const billRow = (b: Bill, sid: string, now: string) => ({
   shop_id: sid,
   no: Math.max(1, Math.floor(safeNum(b.no, 1))),
   date: b.date,
-  // Store optional invoice fields with the first JSON line so older clients can still read the items array.
-  items: b.items.map((item, index) => index === 0 && b.invoice ? { ...item, invoice: b.invoice } : item),
+  // Store optional fields with the first JSON line so older clients can still read the items array.
+  items: b.items.map((item, index) =>
+    index === 0 && (b.invoice || b.record || b.customerId || b.customerPhone)
+      ? {
+          ...item,
+          ...(b.invoice ? { invoice: b.invoice } : {}),
+          ...(b.customerId ? { customerId: b.customerId } : {}),
+          ...(b.customerPhone ? { customerPhone: b.customerPhone } : {}),
+          ...(b.record ? { record: b.record } : {}),
+        }
+      : item,
+  ),
   subtotal: safeNum(b.subtotal),
   discount_type: b.discountType,
   discount_value: safeNum(b.discountValue),
@@ -253,12 +263,17 @@ function mapRemoteProduct(r: Record<string, unknown>): Product {
 }
 
 function mapRemoteBill(r: Record<string, unknown>): Bill {
+  const items = Array.isArray(r.items) ? (r.items as Bill['items']) : []
+  const first = items[0] as (BillItem & { invoice?: Bill['invoice']; record?: Bill['record']; customerId?: string; customerPhone?: string }) | undefined
   return {
     id: String(r.id),
     no: Math.max(1, Math.floor(safeNum(r.no, 1))),
     date: String(r.date),
-    items: Array.isArray(r.items) ? (r.items as Bill['items']) : [],
-    invoice: Array.isArray(r.items) ? r.items[0]?.invoice : undefined,
+    items,
+    invoice: first?.invoice,
+    record: first?.record,
+    customerId: first?.customerId,
+    customerPhone: first?.customerPhone,
     subtotal: safeNum(r.subtotal),
     discountType: (r.discount_type as Bill['discountType']) || 'none',
     discountValue: safeNum(r.discount_value),
@@ -354,7 +369,8 @@ export async function syncNow(): Promise<{ ok: boolean; error?: string }> {
         if (prodsChanged) patch.products = mergedProds
         if (remoteOnlyBills.length > 0) {
           const allBills = [...s.bills, ...remoteOnlyBills].sort((a, b) => b.no - a.no)
-          const maxNo = allBills.reduce((m, b) => Math.max(m, b.no), 0)
+          // ledger/purchase record rows don't hold invoice numbers
+          const maxNo = allBills.filter((b) => b.payMethod !== 'ledger' && b.payMethod !== 'purchase').reduce((m, b) => Math.max(m, b.no), 0)
           patch.bills = allBills
           patch.billSeq = Math.max(s.billSeq, maxNo + 1)
         }
@@ -459,7 +475,7 @@ export async function switchShopId(rawId: string): Promise<{ ok: boolean; error?
     const remoteProds = (prodRes.data ?? []).map((r) => mapRemoteProduct(r as Record<string, unknown>))
     const remoteBills = (billRes.data ?? []).map((r) => mapRemoteBill(r as Record<string, unknown>))
     const remoteSettings = (setRes.data?.data as Partial<Settings> | undefined) ?? undefined
-    const maxNo = remoteBills.reduce((m, b) => Math.max(m, b.no), 0)
+    const maxNo = remoteBills.filter((b) => b.payMethod !== 'ledger' && b.payMethod !== 'purchase').reduce((m, b) => Math.max(m, b.no), 0)
 
     clearPendingQueues()
     applyingRemote = true

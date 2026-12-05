@@ -8,9 +8,11 @@ import { useLang } from '../useLang'
 import type { Settings } from '../types'
 import { connectPrinter, disconnectPrinter, printLines, usbDeviceName, usbSupported } from '../lib/escpos'
 import { btDeviceName, btPrintLines, btSupported, connectBtPrinter, disconnectBtPrinter, onBtDisconnect } from '../lib/blepos'
+import { isAndroidBrowser } from '../lib/printer'
 import { syncEnabled } from '../lib/supabase'
 import { resetShopData, switchShopId, syncNow } from '../lib/sync'
 import { formatBillDate } from '../lib/bill'
+import { getDevice, setDeviceName } from '../lib/device'
 
 const SettingsField = memo(function SettingsField({
   label,
@@ -68,6 +70,7 @@ export default function SettingsScreen() {
   const [showSwitchShop, setShowSwitchShop] = useState(false)
   const [nextShopId, setNextShopId] = useState('')
   const [syncMsg, setSyncMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
+  const [deviceName, setDeviceNameState] = useState(() => getDevice().name)
 
   useEffect(() => {
     return onBtDisconnect(() => setBtName(''))
@@ -314,6 +317,36 @@ export default function SettingsScreen() {
 
 
 
+      {/* Payment reminders & bank details */}
+      <section className="card-ios p-4 mb-4">
+        <h3 className="font-bold mb-1">{ur ? 'ادائیگی کی یاد دہانی' : 'Payment reminder'}</h3>
+        <p className="text-xs text-muted-foreground mb-3">
+          {ur ? 'یہ نمبر رسید پر اور یاد دہانی کارڈ پر دکھائے جاتے ہیں۔' : 'These numbers print on receipts and reminder cards.'}
+        </p>
+        <SettingsField
+          label={ur ? 'یاد دہانی کے نمبر (کاما یا نئی سطر سے الگ کریں)' : 'Reminder numbers (comma or newline separated)'}
+          value={settings.reminderPhones}
+          onChange={setField('reminderPhones')}
+        />
+        <SettingsField label={ur ? 'بینک کا نام' : 'Bank name'} value={settings.bankName} onChange={setField('bankName')} />
+        <SettingsField label={ur ? 'بینک اکاؤنٹ نمبر' : 'Bank account number'} value={settings.bankIban} onChange={setField('bankIban')} />
+        <SettingsField label={ur ? 'اکاؤنٹ ٹائٹل' : 'Account title'} value={settings.bankTitle} onChange={setField('bankTitle')} />
+      </section>
+
+      {/* This device — local only, never synced */}
+      <section className="card-ios p-4 mb-4">
+        <h3 className="font-bold mb-1">{ur ? 'یہ موبائل' : 'This device'}</h3>
+        <p className="text-xs text-muted-foreground mb-3">
+          {ur ? 'لیجر انٹریز میں نظر آئے گا کہ کون سا موبائل استعمال ہوا۔ یہ نام صرف اسی فون پر رہتا ہے۔' : 'Ledger entries show which phone made them. This name stays on this phone only.'}
+        </p>
+        <SettingsField
+          label={ur ? 'اس موبائل کا نام (مثلاً موبائل 1)' : 'This phone’s name (e.g. Mobile 1)'}
+          value={deviceName}
+          placeholder={ur ? 'موبائل 1' : 'Mobile 1'}
+          onChange={(v) => { setDeviceNameState(v); setDeviceName(v) }}
+        />
+      </section>
+
       <section className="card-ios p-4 mb-4">
         <h3 className="font-bold mb-3">{t('language')}</h3>
         <div className="grid grid-cols-2 gap-2">
@@ -414,14 +447,14 @@ export default function SettingsScreen() {
           <select className="mt-1 block w-full border border-border rounded-xl p-2 bg-card" value={output}
             disabled={printerBusy}
             onChange={e => { updateSettings({ labelOutput: e.target.value as Settings['labelOutput'] }); setPrinterMsg(null) }}>
-            <option value="auto">{ur ? 'خودکار' : 'Automatic (ESC/POS)'}</option>
-            <option value="driver">Speed-X SP-690UB · {ur ? 'سسٹم پرنٹ ڈائیلاگ' : 'System print dialog / driver'}</option>
+            <option value="auto">{ur ? 'خودکار' : isAndroidBrowser() ? 'Automatic · Bluetooth on Android' : 'Automatic (ESC/POS)'}</option>
+            <option value="driver">Speed-X SP-690UB · {ur ? isAndroidBrowser() ? 'ایپ کے ذریعے بلوٹوتھ' : 'سسٹم پرنٹ ڈائیلاگ' : isAndroidBrowser() ? 'Bluetooth direct on Android' : 'System print dialog / driver'}</option>
             {usbSupported && <option value="speedx-usb">Speed-X SP-690UB · USB (TSPL)</option>}
             {btSupported && <option value="speedx-ble">Speed-X SP-690UB · Bluetooth LE (TSPL)</option>}
             {serialSupported && <option value="speedx-serial">Speed-X SP-690UB · Bluetooth Classic (TSPL)</option>}
           </select>
         </label>
-        {output === 'driver' && <p className="mb-3 text-xs">{ur ? 'پرنٹر کا ڈرائیور انسٹال کریں۔ بارکوڈ سے لیبل پرنٹ کرتے وقت Speed-X اور درست کاغذ کا سائز منتخب کریں۔' : 'Install the Speed-X printer driver, then choose the SP-690UB and the matching paper size in the barcode print dialog. Use 100% scale.'}</p>}
+        {output === 'driver' && !isAndroidBrowser() && <p className="mb-3 text-xs">{ur ? 'پرنٹر کا ڈرائیور انسٹال کریں۔ بارکوڈ سے لیبل پرنٹ کرتے وقت Speed-X اور درست کاغذ کا سائز منتخب کریں۔' : 'Install the Speed-X printer driver, then choose the SP-690UB and the matching paper size in the barcode print dialog. Use 100% scale.'}</p>}
         {output === 'speedx-serial' && <div className="mb-3">
           <p className="text-xs mb-2">{ur ? 'پہلے کمپیوٹر کی بلوٹوتھ سیٹنگز میں پرنٹر پیئر کریں۔' : 'Pair the printer in your computer’s Bluetooth settings, then select its serial port.'}</p>
           <button type="button" disabled={printerBusy} className="bg-muted px-3 py-2 rounded-lg text-sm" onClick={async () => {

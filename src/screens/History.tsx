@@ -5,6 +5,7 @@ import Barcodes from './Barcodes'
 import Receipts from './Receipts'
 import type { Bill, BarcodeLogEntry } from '../types'
 import { formatBillDate, unitLabel } from '../lib/bill'
+import { isSaleBill, ledgerEntries } from '../lib/records'
 import ReceiptModal from '../components/ReceiptModal'
 
 const PAGE_SIZE = 30
@@ -14,7 +15,7 @@ export default function History({ openReceipt }: { openReceipt: () => void }) {
   const bills = useStore((s) => s.bills)
   const barcodeLog = useStore((s) => s.barcodeLog)
   const settings = useStore((s) => s.settings)
-  const [tab, setTab] = useState<'receipts' | 'barcodes'>('receipts')
+  const [tab, setTab] = useState<'receipts' | 'barcodes' | 'ledger'>('receipts')
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
   const [view, setView] = useState<Bill | null>(null)
 
@@ -24,12 +25,17 @@ export default function History({ openReceipt }: { openReceipt: () => void }) {
   const actions = 'rounded-lg border border-border px-3 py-2 text-xs font-bold text-primary'
   const ur = lang === 'ur'
 
-  const visibleBills = useMemo(() => bills.slice(0, visibleCount), [bills, visibleCount])
-  const remainingBills = Math.max(0, bills.length - visibleBills.length)
+  // ledger/purchase record rows live in `bills` for sync but aren't sales receipts
+  const saleBills = useMemo(() => bills.filter(isSaleBill), [bills])
+  const ledger = useMemo(() => ledgerEntries(bills), [bills])
+  const visibleBills = useMemo(() => saleBills.slice(0, visibleCount), [saleBills, visibleCount])
+  const remainingBills = Math.max(0, saleBills.length - visibleBills.length)
   const visibleLog = useMemo(() => barcodeLog.slice(0, visibleCount), [barcodeLog, visibleCount])
   const remainingLog = Math.max(0, barcodeLog.length - visibleLog.length)
+  const visibleLedger = useMemo(() => ledger.slice(0, visibleCount), [ledger, visibleCount])
+  const remainingLedger = Math.max(0, ledger.length - visibleLedger.length)
 
-  const switchTab = (next: 'receipts' | 'barcodes') => {
+  const switchTab = (next: 'receipts' | 'barcodes' | 'ledger') => {
     setTab(next)
     setVisibleCount(PAGE_SIZE)
   }
@@ -45,9 +51,9 @@ export default function History({ openReceipt }: { openReceipt: () => void }) {
 
   return (
     <div className="px-4 pt-3">
-      {/* receipts / barcodes tabs */}
-      <div className="grid grid-cols-2 gap-2 mb-3">
-        {(['receipts', 'barcodes'] as const).map((k) => (
+      {/* receipts / barcodes / ledger tabs */}
+      <div className="grid grid-cols-3 gap-2 mb-3">
+        {(['receipts', 'barcodes', 'ledger'] as const).map((k) => (
           <button
             key={k}
             type="button"
@@ -56,7 +62,7 @@ export default function History({ openReceipt }: { openReceipt: () => void }) {
               tab === k ? 'bg-secondary text-white shadow-md' : 'bg-card border border-border text-muted-foreground'
             }`}
           >
-            {k === 'receipts' ? t('receipts') : t('barcodeHistory')}
+            {k === 'receipts' ? t('receipts') : k === 'barcodes' ? t('barcodeHistory') : t('ledger')}
           </button>
         ))}
       </div>
@@ -83,7 +89,7 @@ export default function History({ openReceipt }: { openReceipt: () => void }) {
                 </div>
               </li>
             ))}
-            {bills.length === 0 && <li className="text-center text-muted-foreground text-sm py-10">{t('noBills')}</li>}
+            {saleBills.length === 0 && <li className="text-center text-muted-foreground text-sm py-10">{t('noBills')}</li>}
           </ul>
 
           {remainingBills > 0 && (
@@ -131,6 +137,47 @@ export default function History({ openReceipt }: { openReceipt: () => void }) {
               className="w-full mt-3 py-3 rounded-2xl bg-card border border-border text-sm font-bold text-primary cursor-pointer"
             >
               {t('loadMore')} ({remainingLog})
+            </button>
+          )}
+        </>
+      )}
+
+      {tab === 'ledger' && (
+        <>
+          <p className="text-xs text-muted-foreground mb-3">{ur ? 'ہر انٹری کس موبائل سے آئی — اس کے ساتھ محفوظ ہے۔' : 'Every entry records which mobile created it.'}</p>
+          <ul className="space-y-2">
+            {visibleLedger.map(({ bill, entry }) => (
+              <li key={bill.id} className="card-ios p-3 flex items-center gap-3">
+                <span className={`w-9 h-9 rounded-xl grid place-items-center shrink-0 font-bold ${
+                  entry.entryKind === 'credit' ? 'bg-destructive/10 text-destructive' : entry.entryKind === 'payment' ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground'
+                }`}>
+                  {entry.entryKind === 'credit' ? '+' : entry.entryKind === 'payment' ? '−' : '•'}
+                </span>
+                <div className="flex-1 min-w-0">
+                  <div className="font-semibold text-sm truncate">
+                    {entry.customerName}
+                    {entry.entryKind !== 'note' && ` · ${entry.entryKind === 'credit' ? '+' : '−'} Rs ${entry.amount.toLocaleString('en-PK')}`}
+                  </div>
+                  <div className="text-xs text-muted-foreground">
+                    {entry.entryKind === 'note' ? (ur ? 'گاہک شامل ہوا' : 'Customer added') : (entry.note || '')}
+                    {entry.note && entry.entryKind !== 'note' ? ' · ' : ''}
+                    {formatBillDate(entry.at)} · {entry.deviceName}
+                    {entry.billNo ? ` · ${t('billNo')} ${entry.billNo}` : ''}
+                  </div>
+                </div>
+              </li>
+            ))}
+            {ledger.length === 0 && (
+              <li className="text-center text-muted-foreground text-sm py-10 card-ios">{ur ? 'ابھی کوئی انٹری نہیں۔' : 'No ledger entries yet.'}</li>
+            )}
+          </ul>
+          {remainingLedger > 0 && (
+            <button
+              type="button"
+              onClick={() => setVisibleCount((c) => c + PAGE_SIZE)}
+              className="w-full mt-3 py-3 rounded-2xl bg-card border border-border text-sm font-bold text-primary cursor-pointer"
+            >
+              {t('loadMore')} ({remainingLedger})
             </button>
           )}
         </>

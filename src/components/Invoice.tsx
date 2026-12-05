@@ -37,6 +37,12 @@ export default function Invoice({ bill, settings }: { bill: Bill; settings: Sett
       ].map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{num(Number(value))}</dd></div>)}</dl>
     </div>
     <p>{label('Remarks','ریمارکس')}: {details?.remarks}</p>
+    {settings.reminderPhones && (
+      <div className="invoice-reminder">
+        <span className="reminder-title">{label('Payment Reminder', 'ادائیگی کی یاد دہانی')}:</span>
+        {settings.reminderPhones.split(/[,;\n]+/).map((p) => p.trim()).filter(Boolean).map((p, i) => <div key={i}>{p}</div>)}
+      </div>
+    )}
     <div className="invoice-pair"><span>{label('Prepared By','تیار کنندہ')}: {details?.preparedBy}</span><span>{label('Modified By','ترمیم کنندہ')}:</span></div>
     <footer>
       {settings.footer || label('THANK YOU','شکریہ')}

@@ -4,6 +4,7 @@ import { useLang } from './useLang'
 import { syncNow } from './lib/sync'
 import Barcodes from './screens/Barcodes'
 import Auth from './screens/Auth'
+import Ledger from './screens/Ledger'
 import { Skeleton } from './components/Skeleton'
 import type { TKey } from './i18n'
 
@@ -14,6 +15,7 @@ const SettingsScreen = lazy(() => import('./screens/Settings'))
 const TABS: { id: string; icon: string; key: TKey }[] = [
   { id: 'barcodes', icon: 'M3 4v16M7 4v16M10 4v16M15 4v16M18 4v16M21 4v16', key: 'barcodeHistory' },
   { id: 'receipts', icon: 'M5 3h14v18l-3-2-4 2-4-2-3 2zM8 8h8M8 12h6', key: 'receipts' },
+  { id: 'ledger', icon: 'M4 19.5A2.5 2.5 0 0 1 6.5 17H20M4 19.5A2.5 2.5 0 0 0 6.5 22H20V2H6.5A2.5 2.5 0 0 0 4 4.5v15zM9 7h7M9 11h5', key: 'ledger' },
   { id: 'history', icon: 'M12 8v4l3 2m6-2a9 9 0 1 1-18 0 9 9 0 0 1 18 0', key: 'history' },
   { id: 'settings', icon: 'M10.3 4.3a1.7 1.7 0 0 1 3.4 0 1.7 1.7 0 0 0 2.6 1 1.7 1.7 0 0 1 2.4 2.4 1.7 1.7 0 0 0 1 2.6 1.7 1.7 0 0 1 0 3.4 1.7 1.7 0 0 0-1 2.6 1.7 1.7 0 0 1-2.4 2.4 1.7 1.7 0 0 0-2.6 1 1.7 1.7 0 0 1-3.4 0 1.7 1.7 0 0 0-2.6-1 1.7 1.7 0 0 1-2.4-2.4 1.7 1.7 0 0 0-1-2.6 1.7 1.7 0 0 1 0-3.4 1.7 1.7 0 0 0 1-2.6 1.7 1.7 0 0 1 2.4-2.4 1.7 1.7 0 0 0 2.6-1', key: 'settings' },
 ]
@@ -150,6 +152,7 @@ export default function App() {
       <main className="flex-1 pb-28 lg:pb-10">
         <div className="max-w-lg lg:max-w-6xl mx-auto">
           {tab === 'barcodes' && <Barcodes />}
+          {tab === 'ledger' && <Ledger />}
           <Suspense fallback={<TabFallback />}>
             {tab === 'receipts' && <Receipts />}
             {tab === 'history' && <History openReceipt={() => setTab('receipts')} />}
@@ -161,7 +164,7 @@ export default function App() {
       {/* ── Mobile floating pill nav ── */}
       <nav className="lg:hidden fixed bottom-4 inset-x-4 z-40" aria-label="Main">
         <div className="max-w-lg mx-auto">
-          <div className="bg-white/95 backdrop-blur-md border border-border rounded-[26px] shadow-[0_12px_40px_rgba(20,22,26,0.16)] grid grid-cols-4 px-2 py-2">
+          <div className="bg-white/95 backdrop-blur-md border border-border rounded-[26px] shadow-[0_12px_40px_rgba(20,22,26,0.16)] grid grid-cols-5 px-2 py-2">
             {TABS.map((tb) => {
               const active = tab === tb.id
               return (

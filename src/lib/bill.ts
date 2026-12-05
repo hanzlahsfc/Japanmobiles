@@ -79,6 +79,11 @@ export function billText(bill: Bill, s: Settings) {
   rows.push(`${d.total.padEnd(20)} ${cur} ${bill.total}`)
   rows.push(line)
   rows.push(`Paid: ${bill.payMethod === 'cash' ? d.payCash : bill.payMethod === 'qr' ? d.payQr : d.payCredit}`)
+  const reminderPhones = s.reminderPhones?.split(/[,;\n]+/).map((p) => p.trim()).filter(Boolean) ?? []
+  if (reminderPhones.length) {
+    rows.push('Payment Reminder:')
+    for (const p of reminderPhones) rows.push('  ' + p)
+  }
   if (s.footer) rows.push(s.footer)
   rows.push('--- Japan Mobiles ---')
   return rows.join('\n')

@@ -30,6 +30,7 @@ export function renderTag(p: TagProduct, settings: Settings, now = new Date()) {
     name: stripEmoji(p.name),
     price: settings.labelShowPrice ? (template.pricePrefix ?? 'Rs= ') + p.price : '',
     barcode: p.barcode.trim(),
+    shop: settings.shopName || 'Japan Mobiles & Accessories',
     date: [now.getDate(), now.getMonth() + 1, now.getFullYear()].join('-'),
   }
   const canvas = document.createElement('canvas')
@@ -57,7 +58,7 @@ export function renderTag(p: TagProduct, settings: Settings, now = new Date()) {
     const y = Math.round(el.y / 100 * canvas.height)
     const available = 2 * Math.min(x, canvas.width - x) - 4
     const size = Math.max(1, Math.round(el.size * canvas.height / 240))
-    const templateText = el.text.replace(/\{(name|barcode|price|date)\}/g, (_, token: keyof typeof values) => values[token]).trim()
+    const templateText = el.text.replace(/\{(name|barcode|price|shop|date)\}/g, (_, token: keyof typeof values) => values[token]).trim()
     // Keep the scannable value intact. The human-readable line can carry the shop's own letters.
     let text = templateText
     if (key === 'caption') {

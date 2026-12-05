@@ -2,7 +2,9 @@ import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 import { idbStorage } from './lib/idb'
 import { hashPin } from './lib/auth'
-import type { BarcodeLogEntry, Bill, CartLine, Product, Settings, ShopUser, Unit } from './types'
+import { getDevice } from './lib/device'
+import { normalizePhone } from './lib/contacts'
+import type { BarcodeLogEntry, Bill, CartLine, LedgerEntry, Product, PurchaseRecord, Settings, ShopUser, Unit } from './types'
 
 const uid = () => Math.random().toString(36).slice(2, 10)
 const safeNum = (v: number, fallback = 0) => (Number.isFinite(v) ? v : fallback)
@@ -42,7 +44,10 @@ interface State {
   setQty: (key: string, qty: number) => void
   removeLine: (key: string) => void
   clearCart: () => void
-  checkout: (payMethod: Bill['payMethod'], discountType: Bill['discountType'], discountValue: number, customer?: string, invoice?: Bill['invoice'], draft?: CartLine[]) => Bill
+  checkout: (payMethod: Bill['payMethod'], discountType: Bill['discountType'], discountValue: number, customer?: string, invoice?: Bill['invoice'], draft?: CartLine[], customerRef?: { id: string; phone?: string }) => Bill
+  addLedgerEntry: (input: { customerId: string; customerName: string; phone?: string; kind: 'credit' | 'payment'; amount: number; note?: string }) => void
+  ensureCustomer: (name: string, phone?: string) => { id: string; name: string; phone?: string }
+  addPurchaseRecord: (input: Omit<PurchaseRecord, 'deviceId' | 'deviceName' | 'at'>) => void
   logBarcodes: (entries: Omit<BarcodeLogEntry, 'id' | 'at'>[]) => void
   updateSettings: (patch: Partial<Settings>) => void
   importAll: (data: { products: Product[]; bills: Bill[]; barcodeLog?: BarcodeLogEntry[]; settings?: Partial<Settings>; billSeq?: number }) => void
@@ -71,8 +76,10 @@ export const defaultSettings: Settings = {
   upiId: '',
   jazzcashAccount: '',
   easypaisaAccount: '',
-  bankIban: '',
-  bankTitle: '',
+  bankIban: '3074301000006093',
+  bankTitle: 'Japan Mobile & Accessories',
+  bankName: 'Faysal Bank',
+  reminderPhones: 'Rana Ali Raza 0323-9708048, Rana Abdullah 0324-6251948',
   paymentLinkTemplate: '',
   qrImage: '',
   currency: 'PKR',
@@ -102,6 +109,33 @@ export function invoiceTotals(lines: CartLine[], discountType: Bill['discountTyp
   discountAmount = Math.min(Math.round(discountAmount * 100) / 100, subtotal)
   const total = Math.max(0, Math.round((subtotal - discountAmount) * 100) / 100)
   return { subtotal, discountValue, discountAmount, total }
+}
+
+// Record rows (ledger/purchase) are Bills in disguise — see types.ts ShopRecord.
+// They are excluded from receipts UI and bill numbering, but sync via the bills table.
+const isRecordBill = (b: Bill) => b.payMethod === 'ledger' || b.payMethod === 'purchase'
+
+function recordBill(payMethod: 'ledger' | 'purchase', record: Bill['record'], total: number, name: string, at: string): Bill {
+  return {
+    id: uid(),
+    no: 0, // records don't consume invoice numbers
+    date: at,
+    record: record ?? undefined,
+    items: [{ name, qty: 1, unit: 'piece', price: 0, amount: total, record: record ?? undefined }],
+    subtotal: total,
+    discountType: 'none',
+    discountValue: 0,
+    discountAmount: 0,
+    total,
+    payMethod,
+    customer: name,
+  }
+}
+
+function ledgerEntryRecord(e: Omit<LedgerEntry, 'deviceId' | 'deviceName' | 'at'>, at: string): Bill['record'] {
+  const device = getDevice()
+  const entry: LedgerEntry = { ...e, deviceId: device.id, deviceName: device.name || `Device ${device.id.slice(0, 4).toUpperCase()}`, at }
+  return { type: 'ledger', ledger: entry }
 }
 
 export const useStore = create<State>()(
@@ -209,17 +243,20 @@ export const useStore = create<State>()(
 
       clearCart: () => set({ cart: [] }),
 
-      checkout: (payMethod, discountType, rawDiscountValue, customer, invoice, draft) => {
+      checkout: (payMethod, discountType, rawDiscountValue, customer, invoice, draft, customerRef) => {
         const s = get()
         const lines = draft ?? s.cart
         const { subtotal, discountValue, discountAmount, total } = invoiceTotals(lines, discountType, rawDiscountValue)
         const trimmedCustomer = customer?.trim() || undefined
+        const at = new Date().toISOString()
 
         const bill: Bill = {
           id: uid(),
           no: Math.max(1, Math.floor(safeNum(s.billSeq, 1))),
-          date: new Date().toISOString(),
+          date: at,
           invoice,
+          customerId: customerRef?.id,
+          customerPhone: customerRef?.phone,
           items: lines.map((l) => ({
             code: l.code,
             name: l.name,
@@ -236,8 +273,74 @@ export const useStore = create<State>()(
           payMethod,
           customer: trimmedCustomer,
         }
-        set({ bills: [bill, ...s.bills], billSeq: bill.no + 1, cart: draft ? s.cart : [] })
+        // Credit sale → customer ledger entry for the unpaid balance
+        const received = invoice?.received ?? (payMethod === 'credit' ? 0 : total)
+        const owed = Math.max(0, Math.round((total - received) * 100) / 100)
+        let ledgerRow: Bill | null = null
+        if (payMethod === 'credit' && customerRef?.id && owed > 0) {
+          ledgerRow = recordBill('ledger', ledgerEntryRecord({
+            entryKind: 'credit',
+            customerId: customerRef.id,
+            customerName: trimmedCustomer || customerRef.id,
+            phone: customerRef.phone,
+            amount: owed,
+            note: `Bill #${bill.no}`,
+            billNo: bill.no,
+          }, at), owed, trimmedCustomer || 'Customer', at)
+        }
+        set({ bills: ledgerRow ? [bill, ledgerRow, ...s.bills] : [bill, ...s.bills], billSeq: bill.no + 1, cart: draft ? s.cart : [] })
         return bill
+      },
+
+      addLedgerEntry: ({ customerId, customerName, phone, kind, amount, note }) => {
+        const at = new Date().toISOString()
+        const amt = Math.max(0, Math.round(safeNum(amount) * 100) / 100)
+        if (!customerId || amt <= 0) return
+        const row = recordBill('ledger', ledgerEntryRecord({
+          entryKind: kind,
+          customerId,
+          customerName,
+          phone,
+          amount: amt,
+          note: note?.trim() || undefined,
+        }, at), amt, customerName, at)
+        set((s) => ({ bills: [row, ...s.bills] }))
+      },
+
+      ensureCustomer: (name, phone) => {
+        const trimmed = name.trim()
+        if (!trimmed) return { id: '', name: '', phone }
+        const norm = normalizePhone(phone ?? '')
+        const entries = get().bills
+          .map((b) => b.record?.type === 'ledger' ? b.record.ledger : null)
+          .filter((e): e is LedgerEntry => !!e && !!e.customerId)
+        // match by phone first (most reliable across devices), then exact name
+        const found =
+          (norm && entries.find((e) => normalizePhone(e.phone ?? '') === norm)) ||
+          entries.find((e) => e.customerName.trim().toLowerCase() === trimmed.toLowerCase())
+        if (found) return { id: found.customerId, name: found.customerName, phone: found.phone ?? phone }
+        const id = uid()
+        const at = new Date().toISOString()
+        const row = recordBill('ledger', ledgerEntryRecord({
+          entryKind: 'note',
+          customerId: id,
+          customerName: trimmed,
+          phone: phone?.trim() || undefined,
+          amount: 0,
+          note: 'Customer added',
+        }, at), 0, trimmed, at)
+        set((s) => ({ bills: [row, ...s.bills] }))
+        return { id, name: trimmed, phone: phone?.trim() || undefined }
+      },
+
+      addPurchaseRecord: (input) => {
+        const at = new Date().toISOString()
+        const device = getDevice()
+        const purchase: PurchaseRecord = { ...input, deviceId: device.id, deviceName: device.name || `Device ${device.id.slice(0, 4).toUpperCase()}`, at }
+        const qty = Math.max(1, safeNum(input.purchaseQty ?? 1, 1))
+        const total = Math.round(((input.purchasePrice ?? input.price) || 0) * qty * 100) / 100
+        const row = recordBill('purchase', { type: 'purchase', purchase }, total, input.name, at)
+        set((s) => ({ bills: [row, ...s.bills] }))
       },
 
       updateSettings: (patch) => set((s) => ({ settings: { ...s.settings, ...patch } })),
@@ -262,7 +365,8 @@ export const useStore = create<State>()(
             ...(data.settings ?? {}),
             shopId: data.settings?.shopId || s.settings.shopId,
           }
-          const maxNo = data.bills.reduce((m, b) => Math.max(m, Number(b.no) || 0), 0)
+          const saleBills = data.bills.filter((b) => !isRecordBill(b))
+          const maxNo = saleBills.reduce((m, b) => Math.max(m, Number(b.no) || 0), 0)
           const nextSeq = Math.max(Number(data.billSeq) || 1, maxNo + 1)
           return {
             products: data.products,
