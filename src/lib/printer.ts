@@ -19,8 +19,9 @@ export async function connectAndroidBluetoothPrinter(): Promise<void> {
 }
 
 function transportFor(kind: 'receipt' | 'label', s: Settings): '' | 'usb' | 'bt' {
-  const usb = printerConnected()
-  const bt = btConnected()
+  // A connected Speed-X is the label printer — don't also use it for receipts.
+  const usb = printerConnected() && (kind !== 'receipt' || s.labelOutput !== 'speedx-usb')
+  const bt = btConnected() && (kind !== 'receipt' || s.labelOutput !== 'speedx-ble')
   const t = kind === 'receipt' ? s.receiptTransport : s.labelTransport
   if (t === 'usb' && usb) return 'usb'
   if (t === 'bt' && bt) return 'bt'

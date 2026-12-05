@@ -44,7 +44,7 @@ interface State {
   setQty: (key: string, qty: number) => void
   removeLine: (key: string) => void
   clearCart: () => void
-  checkout: (payMethod: Bill['payMethod'], discountType: Bill['discountType'], discountValue: number, customer?: string, invoice?: Bill['invoice'], draft?: CartLine[], customerRef?: { id: string; phone?: string }) => Bill
+  checkout: (payMethod: Bill['payMethod'], discountType: Bill['discountType'], discountValue: number, customer?: string, invoice?: Bill['invoice'], draft?: CartLine[], customerRef?: { id: string; phone?: string }, options?: { postLedger?: boolean }) => Bill
   addLedgerEntry: (input: { customerId: string; customerName: string; phone?: string; kind: 'credit' | 'payment'; amount: number; note?: string }) => void
   ensureCustomer: (name: string, phone?: string) => { id: string; name: string; phone?: string }
   addPurchaseRecord: (input: Omit<PurchaseRecord, 'deviceId' | 'deviceName' | 'at'>) => void
@@ -98,11 +98,17 @@ export const calcAmount = (l: { qty: number; price: number; unit: Unit }) => {
 export const lineAmount = calcAmount
 
 // Missing (or undefined) keys take the default; saved values always win.
+// Existing installs stored bankIban/bankTitle/bankName/reminderPhones as ''
+// before those defaults existed — treat blank as unset so the shop defaults fill in.
+const FILL_IF_BLANK: (keyof Settings)[] = ['bankName', 'bankIban', 'bankTitle', 'reminderPhones']
+
 export function withSettingsDefaults(saved?: Partial<Settings> | null): Settings {
   const out: Settings = { ...defaultSettings }
   if (saved) {
     for (const [k, v] of Object.entries(saved)) {
-      if (v !== undefined) (out as unknown as Record<string, unknown>)[k] = v
+      if (v === undefined) continue
+      if (v === '' && (FILL_IF_BLANK as string[]).includes(k)) continue
+      ;(out as unknown as Record<string, unknown>)[k] = v
     }
   }
   return out
@@ -254,7 +260,7 @@ export const useStore = create<State>()(
 
       clearCart: () => set({ cart: [] }),
 
-      checkout: (payMethod, discountType, rawDiscountValue, customer, invoice, draft, customerRef) => {
+      checkout: (payMethod, discountType, rawDiscountValue, customer, invoice, draft, customerRef, options) => {
         const trimmedCustomer = customer?.trim() || undefined
         if (payMethod === 'credit' && !trimmedCustomer) {
           throw new Error('Credit sales need a customer name.')
@@ -296,7 +302,8 @@ export const useStore = create<State>()(
         const received = invoice?.received ?? (payMethod === 'credit' ? 0 : total)
         const owed = Math.max(0, Math.round((total - received) * 100) / 100)
         let ledgerRow: Bill | null = null
-        if (payMethod === 'credit' && customerRef?.id && owed > 0) {
+        // Copies/reprints of an existing bill must not post a second ledger credit.
+        if (payMethod === 'credit' && customerRef?.id && owed > 0 && options?.postLedger !== false) {
           ledgerRow = recordBill('ledger', ledgerEntryRecord({
             entryKind: 'credit',
             customerId: customerRef.id,
@@ -380,8 +387,7 @@ export const useStore = create<State>()(
       importAll: (data) =>
         set((s) => {
           const mergedSettings: Settings = {
-            ...defaultSettings,
-            ...(data.settings ?? {}),
+            ...withSettingsDefaults(data.settings),
             shopId: data.settings?.shopId || s.settings.shopId,
           }
           const saleBills = data.bills.filter((b) => !isRecordBill(b))
