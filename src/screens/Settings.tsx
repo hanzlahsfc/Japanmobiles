@@ -699,6 +699,10 @@ export default function SettingsScreen() {
           </p>
         )}
       </section>
+
+      <p className="text-center text-[11px] text-muted-foreground/70 pb-6 select-none" aria-label="App version">
+        V2.1
+      </p>
     </div>
   )
 }
