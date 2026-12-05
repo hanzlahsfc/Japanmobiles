@@ -157,6 +157,12 @@ const en = {
   balance: 'Balance',
   thisDevice: 'This device',
   printAndSave: 'Print & Save',
+  creditNeedsCustomer: 'Credit / Udhaar needs a customer name so the balance goes to their ledger. Enter a name or pick a contact.',
+  customerRequired: 'Customer name (required for credit)',
+  printFallback: 'Bluetooth printer not available. Opening the normal print screen instead.',
+  reminderDue: 'Balance due to shop',
+  reminderAdvance: 'Advance — shop owes customer',
+  reminderClear: 'No balance due',
 } as const
 
 export type TKey = keyof typeof en
@@ -318,6 +324,12 @@ const ur: Record<TKey, string> = {
   balance: 'بقایا',
   thisDevice: 'یہ موبائل',
   printAndSave: 'پرنٹ اور محفوظ',
+  creditNeedsCustomer: 'ادھار کے لیے گاہک کا نام ضروری ہے تاکہ بقایا اس کے لیجر میں جائے۔ نام لکھیں یا رابطہ منتخب کریں۔',
+  customerRequired: 'گاہک کا نام (ادھار کے لیے ضروری)',
+  printFallback: 'بلوٹوتھ پرنٹر دستیاب نہیں۔ اس کی جگہ عام پرنٹ اسکرین کھل رہی ہے۔',
+  reminderDue: 'دکان کا بقایا',
+  reminderAdvance: 'ایڈوانس — دکان نے گاہک کو دینا ہے',
+  reminderClear: 'کوئی بقایا نہیں',
 }
 
 export const dict = { en, ur }

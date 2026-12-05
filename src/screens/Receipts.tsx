@@ -88,7 +88,7 @@ export default function Receipts({ original, onDone }: { original?: Bill; onDone
         <button aria-label={t('delete') + ' ' + l.name} onClick={() => original ? setCopy(list => list.filter(item => item.key !== l.key)) : remove(l.key)}>×</button>
       </div>)}
       <strong>{t('total')} · {fmt(totals.total, settings.currency)}</strong>
-      <label>{t('customer')} ({t('optional')})
+      <label>{method === 'credit' ? t('customerRequired') : `${t('customer')} (${t('optional')})`}
         <input className={field} list="receipt-customers" value={customer}
           onChange={e => { setCustomer(e.target.value); setCustomerId(''); setCustomerPhone('') }} />
         <datalist id="receipt-customers">
@@ -111,14 +111,20 @@ export default function Receipts({ original, onDone }: { original?: Bill; onDone
         <label>{ur ? 'پچھلا بقایا' : 'Previous balance'}<input type="number" step="0.01" className={field} placeholder="0" value={previous} onChange={e => setPrevious(e.target.value)} /></label>
       </div>
       <button disabled={!!name || !!price || Number(received) < 0} className="bg-primary text-white py-3 rounded-xl font-bold disabled:opacity-40" onClick={() => {
-        // credit sales need a ledger customer — reuse picked id or create/match one
+        if (!lines.length) return
+        // credit sales need a ledger customer — refuse to save without one
+        if (method === 'credit' && !customer.trim()) {
+          setContactMsg(t('creditNeedsCustomer'))
+          return
+        }
+        setContactMsg('')
+        // reuse picked id or create/match one
         let customerRef: { id: string; phone?: string } | undefined = customerId ? { id: customerId, phone: customerPhone || undefined } : undefined
         if (method === 'credit' && customer.trim()) {
           const c = customerRef ? { id: customerRef.id, phone: customerRef.phone } : ensureCustomer(customer, customerPhone || undefined)
           customerRef = { id: c.id, phone: c.phone }
         }
         const details = { courier, remarks, preparedBy: userName, received: received === '' ? (method === 'credit' ? 0 : totals.total) : Number(received), previousBalance: Number(previous) }
-        if (!lines.length) return
         setBill(save(method, original?.discountType ?? 'none', original?.discountValue ?? 0, customer, details, original ? copy : undefined, customerRef))
         setCopy([]); setCustomer(''); setCustomerId(''); setCustomerPhone(''); setCourier(''); setRemarks(''); setReceived(''); setPrevious('')
       }}>{t('createReceipt')}</button>

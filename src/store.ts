@@ -255,10 +255,18 @@ export const useStore = create<State>()(
       clearCart: () => set({ cart: [] }),
 
       checkout: (payMethod, discountType, rawDiscountValue, customer, invoice, draft, customerRef) => {
-        const s = get()
+        const trimmedCustomer = customer?.trim() || undefined
+        if (payMethod === 'credit' && !trimmedCustomer) {
+          throw new Error('Credit sales need a customer name.')
+        }
+        // Credit sales always get a ledger customer, even if the caller didn't resolve one.
+        if (payMethod === 'credit' && trimmedCustomer && !customerRef?.id) {
+          const c = get().ensureCustomer(trimmedCustomer)
+          customerRef = { id: c.id, phone: c.phone }
+        }
+        const s = get() // read after ensureCustomer so its row isn't dropped
         const lines = draft ?? s.cart
         const { subtotal, discountValue, discountAmount, total } = invoiceTotals(lines, discountType, rawDiscountValue)
-        const trimmedCustomer = customer?.trim() || undefined
         const at = new Date().toISOString()
 
         const bill: Bill = {
