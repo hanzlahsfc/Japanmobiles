@@ -1,5 +1,5 @@
 import { sb, supabaseConfigError } from './supabase'
-import { defaultSettings, useStore } from '../store'
+import { defaultSettings, useStore, withSettingsDefaults } from '../store'
 import type { Bill, BillItem, Product, Settings } from '../types'
 
 let initialized = false
@@ -348,12 +348,15 @@ export async function syncNow(): Promise<{ ok: boolean; error?: string }> {
       const cur = s.settings
       const next: Settings = { ...cur }
       let changed = false
-      const keys = Object.keys({ ...cur, tagTemplate: cur.tagTemplate }) as (keyof Settings)[]
+      const keys = Object.keys({ ...defaultSettings, ...cur, tagTemplate: cur.tagTemplate }) as (keyof Settings)[]
       for (const k of keys) {
         if (k === 'shopId') continue
         const rv = remoteSettings[k]
         const lv = cur[k]
-        const empty = lv === '' || lv === undefined || (k === 'shopName' && lv === 'My Shop')
+        // A local value still equal to the built-in default counts as unset, so a
+        // fresh phone adopts the shop's saved reminder/bank details from the cloud.
+        const isDefault = lv === defaultSettings[k] && rv !== lv
+        const empty = lv === '' || lv === undefined || (k === 'shopName' && lv === 'My Shop') || isDefault
         if (empty && rv !== undefined && rv !== '') {
           ;(next as unknown as Record<string, unknown>)[k] = rv
           changed = true
@@ -489,9 +492,7 @@ export async function switchShopId(rawId: string): Promise<{ ok: boolean; error?
         demoMode: false,
         preDemo: null,
         settings: {
-          ...defaultSettings,
-          language: curSettings.language,
-          ...(remoteSettings ?? {}),
+          ...withSettingsDefaults({ language: curSettings.language, ...(remoteSettings ?? {}) }),
           shopId: nextId,
         },
       })

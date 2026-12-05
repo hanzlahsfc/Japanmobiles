@@ -97,6 +97,17 @@ export const calcAmount = (l: { qty: number; price: number; unit: Unit }) => {
 
 export const lineAmount = calcAmount
 
+// Missing (or undefined) keys take the default; saved values always win.
+export function withSettingsDefaults(saved?: Partial<Settings> | null): Settings {
+  const out: Settings = { ...defaultSettings }
+  if (saved) {
+    for (const [k, v] of Object.entries(saved)) {
+      if (v !== undefined) (out as unknown as Record<string, unknown>)[k] = v
+    }
+  }
+  return out
+}
+
 export function invoiceTotals(lines: CartLine[], discountType: Bill['discountType'], rawDiscountValue: number) {
   const subtotal = Math.round(lines.reduce((a, l) => a + calcAmount(l), 0) * 100) / 100
   let discountValue = Math.max(0, safeNum(rawDiscountValue))
@@ -449,6 +460,12 @@ export const useStore = create<State>()(
     {
       name: 'hisabok-store',
       storage: createJSONStorage(() => idbStorage),
+      // Fill new defaultSettings keys (reminderPhones, bank fields, …) for existing
+      // installs without overwriting anything the user already saved.
+      merge: (persisted, current) => {
+        const p = (persisted ?? {}) as Partial<State>
+        return { ...current, ...p, settings: withSettingsDefaults(p.settings) }
+      },
       partialize: (state) => ({
         products: state.products,
         cart: state.cart,
