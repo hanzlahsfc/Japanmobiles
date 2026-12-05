@@ -27,7 +27,7 @@ export default function History({ openReceipt }: { openReceipt: () => void }) {
 
   // ledger/purchase record rows live in `bills` for sync but aren't sales receipts
   const saleBills = useMemo(() => bills.filter(isSaleBill), [bills])
-  const ledger = useMemo(() => ledgerEntries(bills), [bills])
+  const ledger = useMemo(() => ledgerEntries(bills).sort((a, b) => b.entry.at.localeCompare(a.entry.at)), [bills])
   const visibleBills = useMemo(() => saleBills.slice(0, visibleCount), [saleBills, visibleCount])
   const remainingBills = Math.max(0, saleBills.length - visibleBills.length)
   const visibleLog = useMemo(() => barcodeLog.slice(0, visibleCount), [barcodeLog, visibleCount])

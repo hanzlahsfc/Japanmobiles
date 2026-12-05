@@ -77,10 +77,14 @@ const productRow = (p: Product, sid: string, now: string) => ({
   updated_at: now,
 })
 
+// Ledger/purchase/customer rows ride the bills table but are not invoices.
+// They keep no = 0 so they can never collide with or look like invoice #1.
+const isRecordPayMethod = (m: unknown) => m === 'ledger' || m === 'purchase'
+
 const billRow = (b: Bill, sid: string, now: string) => ({
   id: b.id,
   shop_id: sid,
-  no: Math.max(1, Math.floor(safeNum(b.no, 1))),
+  no: isRecordPayMethod(b.payMethod) ? 0 : Math.max(1, Math.floor(safeNum(b.no, 1))),
   date: b.date,
   // Store optional fields with the first JSON line so older clients can still read the items array.
   items: b.items.map((item, index) =>
@@ -267,7 +271,7 @@ function mapRemoteBill(r: Record<string, unknown>): Bill {
   const first = items[0] as (BillItem & { invoice?: Bill['invoice']; record?: Bill['record']; customerId?: string; customerPhone?: string }) | undefined
   return {
     id: String(r.id),
-    no: Math.max(1, Math.floor(safeNum(r.no, 1))),
+    no: isRecordPayMethod(r.pay_method) ? 0 : Math.max(1, Math.floor(safeNum(r.no, 1))),
     date: String(r.date),
     items,
     invoice: first?.invoice,
@@ -307,7 +311,7 @@ export async function syncNow(): Promise<{ ok: boolean; error?: string }> {
     const sid = ensureShopId()
     const [prodRes, billRes, setRes] = await Promise.all([
       sb.from('products').select('*').eq('shop_id', sid),
-      sb.from('bills').select('*').eq('shop_id', sid).order('no', { ascending: false }).limit(2000),
+      sb.from('bills').select('*').eq('shop_id', sid).order('date', { ascending: false }).limit(5000),
       sb.from('settings').select('data').eq('shop_id', sid).maybeSingle(),
     ])
     if (prodRes.error) throw prodRes.error
@@ -371,9 +375,9 @@ export async function syncNow(): Promise<{ ok: boolean; error?: string }> {
         const patch: Partial<ReturnType<typeof useStore.getState>> = {}
         if (prodsChanged) patch.products = mergedProds
         if (remoteOnlyBills.length > 0) {
-          const allBills = [...s.bills, ...remoteOnlyBills].sort((a, b) => b.no - a.no)
+          const allBills = [...s.bills, ...remoteOnlyBills].sort((a, b) => b.date.localeCompare(a.date) || b.no - a.no)
           // ledger/purchase record rows don't hold invoice numbers
-          const maxNo = allBills.filter((b) => b.payMethod !== 'ledger' && b.payMethod !== 'purchase').reduce((m, b) => Math.max(m, b.no), 0)
+          const maxNo = allBills.filter((b) => !isRecordPayMethod(b.payMethod)).reduce((m, b) => Math.max(m, b.no), 0)
           patch.bills = allBills
           patch.billSeq = Math.max(s.billSeq, maxNo + 1)
         }
@@ -468,7 +472,7 @@ export async function switchShopId(rawId: string): Promise<{ ok: boolean; error?
   try {
     const [prodRes, billRes, setRes] = await Promise.all([
       sb.from('products').select('*').eq('shop_id', nextId),
-      sb.from('bills').select('*').eq('shop_id', nextId).order('no', { ascending: false }).limit(2000),
+      sb.from('bills').select('*').eq('shop_id', nextId).order('date', { ascending: false }).limit(5000),
       sb.from('settings').select('data').eq('shop_id', nextId).maybeSingle(),
     ])
     if (prodRes.error) throw prodRes.error
@@ -478,7 +482,7 @@ export async function switchShopId(rawId: string): Promise<{ ok: boolean; error?
     const remoteProds = (prodRes.data ?? []).map((r) => mapRemoteProduct(r as Record<string, unknown>))
     const remoteBills = (billRes.data ?? []).map((r) => mapRemoteBill(r as Record<string, unknown>))
     const remoteSettings = (setRes.data?.data as Partial<Settings> | undefined) ?? undefined
-    const maxNo = remoteBills.filter((b) => b.payMethod !== 'ledger' && b.payMethod !== 'purchase').reduce((m, b) => Math.max(m, b.no), 0)
+    const maxNo = remoteBills.filter((b) => !isRecordPayMethod(b.payMethod)).reduce((m, b) => Math.max(m, b.no), 0)
 
     clearPendingQueues()
     applyingRemote = true
