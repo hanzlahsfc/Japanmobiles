@@ -97,4 +97,11 @@ export function latestPurchases(bills: Bill[]) {
   return [...map.values()].sort((a, b) => b.purchase.at.localeCompare(a.purchase.at))
 }
 
+// + balance = customer owes the shop; − balance = shop owes the customer.
+export function balanceLabel(balance: number) {
+  if (balance > 0) return 'Balance due to shop'
+  if (balance < 0) return 'Advance — shop owes customer'
+  return 'No balance due'
+}
+
 export { normalizePhone }

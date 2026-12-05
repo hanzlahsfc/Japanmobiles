@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Settings } from '../types'
 import ReminderCard from './ReminderCard'
+import { balanceLabel } from '../lib/records'
 
 // Preview + share a payment-reminder card image (WhatsApp / save).
 export default function ReminderModal({
@@ -70,10 +71,10 @@ export default function ReminderModal({
   }
 
   const reminderText = [
-    'A Friendly Reminder',
-    'Please send Your Payment Today',
+    balance > 0 ? 'A Friendly Reminder' : 'Account Statement',
+    balance > 0 ? 'Please send Your Payment Today' : balance < 0 ? 'You have credit with us' : 'Your account is clear',
     `Customer: ${customerName}`,
-    `Balance: Rs ${Math.abs(balance).toLocaleString('en-PK', { maximumFractionDigits: 2 })}`,
+    `${balanceLabel(balance)}: ${balance < 0 ? '− ' : ''}Rs ${Math.abs(balance).toLocaleString('en-PK', { maximumFractionDigits: 2 })}`,
     `Date: ${today.toLocaleDateString('en-GB')}`,
     `Sent By ${settings.shopName || 'Japan Mobiles & Accessories'}`,
     settings.bankIban ? `Bank Account: ${[settings.bankName, settings.bankIban].filter(Boolean).join(' ')}` : '',

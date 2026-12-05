@@ -1,4 +1,5 @@
 import type { Settings } from '../types'
+import { balanceLabel } from '../lib/records'
 
 // Payment-reminder card rendered to an image and shared on WhatsApp.
 // Layout mirrors the client's existing reminder text.
@@ -18,6 +19,8 @@ export default function ReminderCard({
   const num = (n: number) => n.toLocaleString('en-PK', { maximumFractionDigits: 2 })
   const dateStr = [date.getDate(), date.getMonth() + 1, date.getFullYear()].join('/')
   const bankLine = [settings.bankName, settings.bankIban].filter(Boolean).join(' ')
+  const owes = balance > 0 // customer owes the shop
+  const advance = balance < 0 // shop owes the customer (advance / overpaid)
 
   return (
     <div
@@ -39,9 +42,9 @@ export default function ReminderCard({
       </div>
 
       <div className="px-5 py-5">
-        <div className="text-xl font-extrabold text-gray-900">A Friendly Reminder</div>
+        <div className="text-xl font-extrabold text-gray-900">{owes ? 'A Friendly Reminder' : 'Account Statement'}</div>
         <div className="mt-1 text-sm font-semibold text-gray-600">
-          Please send Your Payment Today
+          {owes ? 'Please send Your Payment Today' : advance ? 'You have credit with us' : 'Your account is clear'}
         </div>
         <div className="mt-0.5 text-xs text-gray-400">Thanks</div>
 
@@ -51,9 +54,9 @@ export default function ReminderCard({
         </div>
 
         <div className="mt-3">
-          <div className="text-xs font-bold text-gray-500 uppercase tracking-wide">Balance</div>
-          <div className="text-3xl font-extrabold text-gray-900">
-            Rs {num(Math.abs(balance))}
+          <div className="text-xs font-bold text-gray-500 uppercase tracking-wide">{balanceLabel(balance)}</div>
+          <div className="text-3xl font-extrabold" style={{ color: owes ? '#b91c1c' : advance ? '#0f766e' : '#111827' }}>
+            {advance ? '− ' : ''}Rs {num(Math.abs(balance))}
           </div>
         </div>
 

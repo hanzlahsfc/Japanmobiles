@@ -251,7 +251,7 @@ export default function Ledger() {
                     <div className="flex-1 min-w-0">
                       <div className="font-bold text-sm truncate">{c.name}</div>
                       <div className="text-xs text-muted-foreground truncate">
-                        {c.phone || '—'} · {t('balance')}: <b className={bal > 0 ? 'text-destructive' : 'text-primary'}>{fmt(bal, settings.currency)}</b>
+                        {c.phone || '—'} · <b className={bal > 0 ? 'text-destructive' : 'text-primary'}>{bal > 0 ? t('reminderDue') : bal < 0 ? t('reminderAdvance') : t('reminderClear')}{bal !== 0 ? `: ${fmt(Math.abs(bal), settings.currency)}` : ''}</b>
                       </div>
                     </div>
                   </div>
