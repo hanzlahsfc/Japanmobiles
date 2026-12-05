@@ -125,7 +125,7 @@ export default function Receipts({ original, onDone }: { original?: Bill; onDone
           customerRef = { id: c.id, phone: c.phone }
         }
         const details = { courier, remarks, preparedBy: userName, received: received === '' ? (method === 'credit' ? 0 : totals.total) : Number(received), previousBalance: Number(previous) }
-        setBill(save(method, original?.discountType ?? 'none', original?.discountValue ?? 0, customer, details, original ? copy : undefined, customerRef))
+        setBill(save(method, original?.discountType ?? 'none', original?.discountValue ?? 0, customer, details, original ? copy : undefined, customerRef, { postLedger: !original }))
         setCopy([]); setCustomer(''); setCustomerId(''); setCustomerPhone(''); setCourier(''); setRemarks(''); setReceived(''); setPrevious('')
       }}>{t('createReceipt')}</button>
     </div>}
