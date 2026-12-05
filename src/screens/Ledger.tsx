@@ -1,4 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react'
+import { createPortal } from 'react-dom'
 import { useStore } from '../store'
 import { useLang } from '../useLang'
 import { fmt, formatBillDate } from '../lib/bill'
@@ -144,15 +145,17 @@ export default function Ledger() {
     const purchase = buildPurchase()
     if (!purchase) return
     try {
-      addPurchaseRecord(purchase)
+      // Render first so a bad barcode doesn't save a record without a label.
       const canvas = renderTag(
         { name: purchase.name, price: purchase.price, barcode: purchase.barcode, letterCode: purchase.letterCode, warrantyStart: purchase.warrantyStart, warrantyEnd: purchase.warrantyEnd },
         { ...settings, tagTemplate: { ...settings.tagTemplate, warranty: { ...settings.tagTemplate?.warranty, text: purchase.warranty ?? '' } } },
       )
-      setLabelPreview({ canvas, image: canvas.toDataURL() })
-      setPMsg('')
+      addPurchaseRecord(purchase)
+      // Reset the form BEFORE setting the preview: resetPurchase() clears
+      // labelPreview, and the last setter in a batch wins.
       resetPurchase()
       setShowPurchase(false)
+      setLabelPreview({ canvas, image: canvas.toDataURL() })
     } catch (err) { setPMsg(String(err)) }
   }
 
@@ -375,6 +378,14 @@ export default function Ledger() {
             )}
           </ul>
         </>
+      )}
+
+      {labelPreview && createPortal(
+        <div id="label-print">
+          <style>{'@media print { @page { size: ' + (labelPreview.canvas.width === 304 ? '38mm 25mm' : '50mm 30mm') + '; margin: 0 } }'}</style>
+          <img className={labelPreview.canvas.width === 304 ? 'small' : 'medium'} src={labelPreview.image} alt="" />
+        </div>,
+        document.body,
       )}
 
       {reminderFor && (
