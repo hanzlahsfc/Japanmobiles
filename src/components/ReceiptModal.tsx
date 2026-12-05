@@ -6,6 +6,7 @@ import ReceiptShare from './ReceiptShare'
 import { printTag } from '../lib/labelpos'
 import { connectAndroidBluetoothPrinter, isAndroidBrowser, receiptPrinterConnected } from '../lib/printer'
 import { useLang } from '../useLang'
+import { toast } from '../lib/toast'
 
 export default function ReceiptModal({
   bill,
@@ -35,6 +36,15 @@ export default function ReceiptModal({
 
   const activeNote = printNote?.billId === bill.id ? printNote : null
 
+  const browserPrint = () => {
+    setPrinted(true)
+    setTimeout(() => {
+      document.body.classList.remove('label-print')
+      window.print()
+      setPrinting(false)
+    }, 60)
+  }
+
   const print = async () => {
     if (printing) return
     setPrinting(true)
@@ -44,12 +54,10 @@ export default function ReceiptModal({
       try {
         await connectAndroidBluetoothPrinter()
       } catch (err) {
-        setPrintNote({
-          billId: bill.id,
-          kind: 'err',
-          text: `Bluetooth printer connection failed: ${err instanceof Error ? err.message : String(err)}`,
-        })
-        setPrinting(false)
+        // BLE unavailable or connect failed — fall back to the system print screen
+        console.warn('BLE connect failed, using browser print', err)
+        toast(t('printFallback'))
+        browserPrint()
         return
       }
     }
@@ -65,29 +73,11 @@ export default function ReceiptModal({
         setPrinting(false)
         return
       } catch (err) {
-        setPrintNote({
-          billId: bill.id,
-          kind: 'err',
-          text: androidBrowser
-            ? `Bluetooth print failed (${err instanceof Error ? err.message : String(err)}).`
-            : `Thermal printer error (${err instanceof Error ? err.message : String(err)}). Opening browser print…`,
-        })
+        console.warn('Thermal print failed, using browser print', err)
+        toast(t('printFallback'))
       }
     }
-    if (androidBrowser) {
-      if (settings.labelOutput === 'speedx-usb' && !receiptPrinterConnected()) {
-        setPrintNote({ billId: bill.id, kind: 'err', text: 'Connect the USB printer in Settings before printing.' })
-      }
-      setPrinted(false)
-      setPrinting(false)
-      return
-    }
-    setPrinted(true)
-    setTimeout(() => {
-      document.body.classList.remove('label-print')
-      window.print()
-      setPrinting(false)
-    }, 60)
+    browserPrint()
   }
 
   return (

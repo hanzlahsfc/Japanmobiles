@@ -2,6 +2,7 @@ import { useMemo, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { useStore } from '../store'
 import { useLang } from '../useLang'
+import { toast } from '../lib/toast'
 import { fmt, formatBillDate } from '../lib/bill'
 import { customersFromBills, entriesFor, latestPurchases, balanceFor } from '../lib/records'
 import { contactsSupported, pickContacts, type PickedContact } from '../lib/contacts'
@@ -164,8 +165,16 @@ export default function Ledger() {
     setPrinting(true)
     try {
       if (isAndroidBrowser() && settings.labelOutput !== 'speedx-usb') {
-        await connectAndroidBluetoothPrinter()
-        await printTag(labelPreview.canvas, 'speedx-ble')
+        try {
+          await connectAndroidBluetoothPrinter()
+          await printTag(labelPreview.canvas, 'speedx-ble')
+        } catch (err) {
+          // BLE connect/print failed — fall back to the system print screen
+          console.warn('BLE label print failed, using browser print', err)
+          toast(t('printFallback'))
+          document.body.classList.add('label-print')
+          window.print()
+        }
       } else if (settings.labelOutput?.startsWith('speedx-') || (settings.labelOutput !== 'driver' && anyPrinterConnected())) {
         await printTag(labelPreview.canvas, settings.labelOutput)
       } else {
