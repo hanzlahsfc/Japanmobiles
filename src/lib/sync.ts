@@ -1,4 +1,4 @@
-import { sb, supabaseConfigError } from './supabase'
+import { sb, supabaseConfigError, setShopIdSource, SHOP_HEADER } from './supabase'
 import { defaultSettings, useStore, withSettingsDefaults } from '../store'
 import type { Bill, BillItem, Product, Settings } from '../types'
 
@@ -471,9 +471,9 @@ export async function switchShopId(rawId: string): Promise<{ ok: boolean; error?
   useStore.getState().setSyncState({ syncStatus: 'syncing', syncError: null })
   try {
     const [prodRes, billRes, setRes] = await Promise.all([
-      sb.from('products').select('*').eq('shop_id', nextId),
-      sb.from('bills').select('*').eq('shop_id', nextId).order('date', { ascending: false }).limit(5000),
-      sb.from('settings').select('data').eq('shop_id', nextId).maybeSingle(),
+      sb.from('products').select('*').eq('shop_id', nextId).setHeader(SHOP_HEADER, nextId),
+      sb.from('bills').select('*').eq('shop_id', nextId).order('date', { ascending: false }).limit(5000).setHeader(SHOP_HEADER, nextId),
+      sb.from('settings').select('data').eq('shop_id', nextId).maybeSingle().setHeader(SHOP_HEADER, nextId),
     ])
     if (prodRes.error) throw prodRes.error
     if (billRes.error) throw billRes.error
@@ -543,9 +543,9 @@ export async function clearRemoteShopData(targetShopId?: string): Promise<{ ok: 
 
   try {
     const results = await Promise.all([
-      sb.from('products').delete().eq('shop_id', sid),
-      sb.from('bills').delete().eq('shop_id', sid),
-      sb.from('settings').delete().eq('shop_id', sid),
+      sb.from('products').delete().eq('shop_id', sid).setHeader(SHOP_HEADER, sid),
+      sb.from('bills').delete().eq('shop_id', sid).setHeader(SHOP_HEADER, sid),
+      sb.from('settings').delete().eq('shop_id', sid).setHeader(SHOP_HEADER, sid),
     ])
     for (const res of results) {
       if (res.error) throw res.error
@@ -664,6 +664,7 @@ function startAfterHydration() {
 export function initSync() {
   if (initialized) return
   initialized = true
+  setShopIdSource(() => useStore.getState().settings.shopId)
 
   if (useStore.persist.hasHydrated()) {
     startAfterHydration()
