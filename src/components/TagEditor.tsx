@@ -40,7 +40,7 @@ export default function TagEditor() {
     </label>
     {key === 'bars' ? <p>{tr('Enter the encoded value when generating a barcode.', 'بارکوڈ بناتے وقت اصل کوڈ درج کریں۔')}</p> :
       <label>{labels[lang][key]}<input className={input} value={el.text} onChange={e => edit({ text: e.target.value })} />
-        <small>{tr('Available fields', 'دستیاب فیلڈز')} <bdi>{'{name} {price} {barcode} {date}'}</bdi></small>
+        <small>{tr('Available fields', 'دستیاب فیلڈز')} <bdi>{'{name} {price} {barcode} {shop} {date}'}</bdi></small>
       </label>}
     {key === 'bars' && <label>{tr('Barcode width %', 'بارکوڈ کی چوڑائی ٪')}
       <input className="block w-full" type="range" min={20} max={100} value={template.barcodeWidth ?? 100} onChange={e => update({ tagTemplate: { ...template, barcodeWidth: Number(e.target.value) } })} />

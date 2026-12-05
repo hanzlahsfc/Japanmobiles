@@ -1,6 +1,6 @@
-import { sb, supabaseConfigError } from './supabase'
-import { defaultSettings, useStore } from '../store'
-import type { Bill, Product, Settings } from '../types'
+import { sb, supabaseConfigError, setShopIdSource, SHOP_HEADER } from './supabase'
+import { defaultSettings, useStore, withSettingsDefaults } from '../store'
+import type { Bill, BillItem, Product, Settings } from '../types'
 
 let initialized = false
 let started = false
@@ -77,13 +77,27 @@ const productRow = (p: Product, sid: string, now: string) => ({
   updated_at: now,
 })
 
+// Ledger/purchase/customer rows ride the bills table but are not invoices.
+// They keep no = 0 so they can never collide with or look like invoice #1.
+const isRecordPayMethod = (m: unknown) => m === 'ledger' || m === 'purchase'
+
 const billRow = (b: Bill, sid: string, now: string) => ({
   id: b.id,
   shop_id: sid,
-  no: Math.max(1, Math.floor(safeNum(b.no, 1))),
+  no: isRecordPayMethod(b.payMethod) ? 0 : Math.max(1, Math.floor(safeNum(b.no, 1))),
   date: b.date,
-  // Store optional invoice fields with the first JSON line so older clients can still read the items array.
-  items: b.items.map((item, index) => index === 0 && b.invoice ? { ...item, invoice: b.invoice } : item),
+  // Store optional fields with the first JSON line so older clients can still read the items array.
+  items: b.items.map((item, index) =>
+    index === 0 && (b.invoice || b.record || b.customerId || b.customerPhone)
+      ? {
+          ...item,
+          ...(b.invoice ? { invoice: b.invoice } : {}),
+          ...(b.customerId ? { customerId: b.customerId } : {}),
+          ...(b.customerPhone ? { customerPhone: b.customerPhone } : {}),
+          ...(b.record ? { record: b.record } : {}),
+        }
+      : item,
+  ),
   subtotal: safeNum(b.subtotal),
   discount_type: b.discountType,
   discount_value: safeNum(b.discountValue),
@@ -253,12 +267,17 @@ function mapRemoteProduct(r: Record<string, unknown>): Product {
 }
 
 function mapRemoteBill(r: Record<string, unknown>): Bill {
+  const items = Array.isArray(r.items) ? (r.items as Bill['items']) : []
+  const first = items[0] as (BillItem & { invoice?: Bill['invoice']; record?: Bill['record']; customerId?: string; customerPhone?: string }) | undefined
   return {
     id: String(r.id),
-    no: Math.max(1, Math.floor(safeNum(r.no, 1))),
+    no: isRecordPayMethod(r.pay_method) ? 0 : Math.max(1, Math.floor(safeNum(r.no, 1))),
     date: String(r.date),
-    items: Array.isArray(r.items) ? (r.items as Bill['items']) : [],
-    invoice: Array.isArray(r.items) ? r.items[0]?.invoice : undefined,
+    items,
+    invoice: first?.invoice,
+    record: first?.record,
+    customerId: first?.customerId,
+    customerPhone: first?.customerPhone,
     subtotal: safeNum(r.subtotal),
     discountType: (r.discount_type as Bill['discountType']) || 'none',
     discountValue: safeNum(r.discount_value),
@@ -292,7 +311,7 @@ export async function syncNow(): Promise<{ ok: boolean; error?: string }> {
     const sid = ensureShopId()
     const [prodRes, billRes, setRes] = await Promise.all([
       sb.from('products').select('*').eq('shop_id', sid),
-      sb.from('bills').select('*').eq('shop_id', sid).order('no', { ascending: false }).limit(2000),
+      sb.from('bills').select('*').eq('shop_id', sid).order('date', { ascending: false }).limit(5000),
       sb.from('settings').select('data').eq('shop_id', sid).maybeSingle(),
     ])
     if (prodRes.error) throw prodRes.error
@@ -333,12 +352,15 @@ export async function syncNow(): Promise<{ ok: boolean; error?: string }> {
       const cur = s.settings
       const next: Settings = { ...cur }
       let changed = false
-      const keys = Object.keys({ ...cur, tagTemplate: cur.tagTemplate }) as (keyof Settings)[]
+      const keys = Object.keys({ ...defaultSettings, ...cur, tagTemplate: cur.tagTemplate }) as (keyof Settings)[]
       for (const k of keys) {
         if (k === 'shopId') continue
         const rv = remoteSettings[k]
         const lv = cur[k]
-        const empty = lv === '' || lv === undefined || (k === 'shopName' && lv === 'My Shop')
+        // A local value still equal to the built-in default counts as unset, so a
+        // fresh phone adopts the shop's saved reminder/bank details from the cloud.
+        const isDefault = lv === defaultSettings[k] && rv !== lv
+        const empty = lv === '' || lv === undefined || (k === 'shopName' && lv === 'My Shop') || isDefault
         if (empty && rv !== undefined && rv !== '') {
           ;(next as unknown as Record<string, unknown>)[k] = rv
           changed = true
@@ -353,8 +375,9 @@ export async function syncNow(): Promise<{ ok: boolean; error?: string }> {
         const patch: Partial<ReturnType<typeof useStore.getState>> = {}
         if (prodsChanged) patch.products = mergedProds
         if (remoteOnlyBills.length > 0) {
-          const allBills = [...s.bills, ...remoteOnlyBills].sort((a, b) => b.no - a.no)
-          const maxNo = allBills.reduce((m, b) => Math.max(m, b.no), 0)
+          const allBills = [...s.bills, ...remoteOnlyBills].sort((a, b) => b.date.localeCompare(a.date) || b.no - a.no)
+          // ledger/purchase record rows don't hold invoice numbers
+          const maxNo = allBills.filter((b) => !isRecordPayMethod(b.payMethod)).reduce((m, b) => Math.max(m, b.no), 0)
           patch.bills = allBills
           patch.billSeq = Math.max(s.billSeq, maxNo + 1)
         }
@@ -448,9 +471,9 @@ export async function switchShopId(rawId: string): Promise<{ ok: boolean; error?
   useStore.getState().setSyncState({ syncStatus: 'syncing', syncError: null })
   try {
     const [prodRes, billRes, setRes] = await Promise.all([
-      sb.from('products').select('*').eq('shop_id', nextId),
-      sb.from('bills').select('*').eq('shop_id', nextId).order('no', { ascending: false }).limit(2000),
-      sb.from('settings').select('data').eq('shop_id', nextId).maybeSingle(),
+      sb.from('products').select('*').eq('shop_id', nextId).setHeader(SHOP_HEADER, nextId),
+      sb.from('bills').select('*').eq('shop_id', nextId).order('date', { ascending: false }).limit(5000).setHeader(SHOP_HEADER, nextId),
+      sb.from('settings').select('data').eq('shop_id', nextId).maybeSingle().setHeader(SHOP_HEADER, nextId),
     ])
     if (prodRes.error) throw prodRes.error
     if (billRes.error) throw billRes.error
@@ -459,7 +482,7 @@ export async function switchShopId(rawId: string): Promise<{ ok: boolean; error?
     const remoteProds = (prodRes.data ?? []).map((r) => mapRemoteProduct(r as Record<string, unknown>))
     const remoteBills = (billRes.data ?? []).map((r) => mapRemoteBill(r as Record<string, unknown>))
     const remoteSettings = (setRes.data?.data as Partial<Settings> | undefined) ?? undefined
-    const maxNo = remoteBills.reduce((m, b) => Math.max(m, b.no), 0)
+    const maxNo = remoteBills.filter((b) => !isRecordPayMethod(b.payMethod)).reduce((m, b) => Math.max(m, b.no), 0)
 
     clearPendingQueues()
     applyingRemote = true
@@ -473,9 +496,7 @@ export async function switchShopId(rawId: string): Promise<{ ok: boolean; error?
         demoMode: false,
         preDemo: null,
         settings: {
-          ...defaultSettings,
-          language: curSettings.language,
-          ...(remoteSettings ?? {}),
+          ...withSettingsDefaults({ language: curSettings.language, ...(remoteSettings ?? {}) }),
           shopId: nextId,
         },
       })
@@ -522,9 +543,9 @@ export async function clearRemoteShopData(targetShopId?: string): Promise<{ ok: 
 
   try {
     const results = await Promise.all([
-      sb.from('products').delete().eq('shop_id', sid),
-      sb.from('bills').delete().eq('shop_id', sid),
-      sb.from('settings').delete().eq('shop_id', sid),
+      sb.from('products').delete().eq('shop_id', sid).setHeader(SHOP_HEADER, sid),
+      sb.from('bills').delete().eq('shop_id', sid).setHeader(SHOP_HEADER, sid),
+      sb.from('settings').delete().eq('shop_id', sid).setHeader(SHOP_HEADER, sid),
     ])
     for (const res of results) {
       if (res.error) throw res.error
@@ -643,6 +664,7 @@ function startAfterHydration() {
 export function initSync() {
   if (initialized) return
   initialized = true
+  setShopIdSource(() => useStore.getState().settings.shopId)
 
   if (useStore.persist.hasHydrated()) {
     startAfterHydration()

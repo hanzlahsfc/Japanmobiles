@@ -19,7 +19,44 @@ export interface CartLine {
   price: number
 }
 
-export type PayMethod = 'cash' | 'qr' | 'credit'
+export type PayMethod = 'cash' | 'qr' | 'credit' | 'ledger' | 'purchase'
+
+// Shop records (customer ledger entries & purchase/item records) are stored as
+// Bill-shaped rows with payMethod 'ledger'/'purchase' so they ride the existing
+// Supabase bills sync — no extra tables needed. The payload lives in items[0].record.
+export interface LedgerEntry {
+  entryKind: 'credit' | 'payment' | 'note' // credit = customer owes more, payment = customer paid, note = customer created
+  customerId: string
+  customerName: string
+  phone?: string
+  amount: number
+  note?: string
+  billNo?: number // sale bill this entry was generated from
+  deviceId: string
+  deviceName: string
+  at: string // ISO timestamp
+}
+
+export interface PurchaseRecord {
+  name: string
+  price: number // selling price shown on the label
+  barcode: string
+  letterCode?: string
+  warranty?: string
+  warrantyStart?: string
+  warrantyEnd?: string
+  dealer?: string
+  purchaseDate?: string
+  purchasePrice?: number
+  purchaseQty?: number
+  deviceId: string
+  deviceName: string
+  at: string
+}
+
+export type ShopRecord =
+  | { type: 'ledger'; ledger: LedgerEntry }
+  | { type: 'purchase'; purchase: PurchaseRecord }
 
 export interface BillItem {
   code?: string
@@ -28,6 +65,11 @@ export interface BillItem {
   unit: Unit
   price: number
   amount: number
+  // embedded on items[0] only — survives the Supabase bills round-trip
+  invoice?: InvoiceDetails
+  record?: ShopRecord
+  customerId?: string
+  customerPhone?: string
 }
 
 export interface BarcodeLogEntry {
@@ -54,6 +96,9 @@ export interface InvoiceDetails {
 
 export interface Bill {
   invoice?: InvoiceDetails
+  record?: ShopRecord // set when this row is a ledger/purchase record, not a sale
+  customerId?: string
+  customerPhone?: string
   id: string
   no: number
   date: string // ISO
@@ -97,6 +142,8 @@ export interface Settings {
   easypaisaAccount: string
   bankIban: string
   bankTitle: string
+  bankName: string // e.g. Faysal Bank — shown on payment reminders
+  reminderPhones: string // contact numbers printed on receipts for payment reminders
   paymentLinkTemplate: string // e.g. https://...?amount={amount}
   qrImage: string // dataURL of uploaded merchant QR (JazzCash/EasyPaisa/bank)
   currency: string

@@ -1,7 +1,9 @@
-import { useState, type FormEvent } from 'react'
+import { useMemo, useState, type FormEvent } from 'react'
 import { invoiceTotals, lineAmount, useStore } from '../store'
 import { useLang } from '../useLang'
 import { fmt } from '../lib/bill'
+import { customersFromBills, findCustomerInfo } from '../lib/records'
+import { contactsSupported, pickContacts } from '../lib/contacts'
 import ReceiptModal from '../components/ReceiptModal'
 import type { Bill, CartLine } from '../types'
 
@@ -26,10 +28,34 @@ export default function Receipts({ original, onDone }: { original?: Bill; onDone
   const [price, setPrice] = useState('')
   const [qty, setQty] = useState('1')
   const [customer, setCustomer] = useState(original?.customer ?? '')
-  const [method, setMethod] = useState<'cash' | 'qr'>(original?.payMethod === 'qr' ? 'qr' : 'cash')
+  const [customerId, setCustomerId] = useState(original?.customerId ?? '')
+  const [customerPhone, setCustomerPhone] = useState(original?.customerPhone ?? '')
+  const [contactMsg, setContactMsg] = useState('')
+  const bills = useStore(s => s.bills)
+  const customerList = useMemo(() => customersFromBills(bills), [bills])
+  const ensureCustomer = useStore(s => s.ensureCustomer)
+  const [method, setMethod] = useState<'cash' | 'qr' | 'credit'>(
+    original?.payMethod === 'qr' || original?.payMethod === 'credit' ? original.payMethod : 'cash'
+  )
   const [bill, setBill] = useState<Bill | null>(null)
   const ur = lang === 'ur'
   const field = 'block mt-1 w-full border border-border rounded-xl bg-card px-3 py-2'
+  const pickContact = async () => {
+    setContactMsg('')
+    try {
+      const picked = await pickContacts()
+      const c = picked[0]
+      if (!c) { setContactMsg(ur ? 'کوئی رابطہ منتخب نہیں ہوا' : 'No contact selected'); return }
+      const name = c.name || c.phone || ''
+      const existing = findCustomerInfo(bills, name, c.phone || undefined)
+      setCustomer(existing?.name ?? name)
+      setCustomerId(existing?.id ?? '')
+      setCustomerPhone(existing?.phone ?? c.phone ?? '')
+    } catch (err) {
+      setContactMsg(err instanceof Error ? err.message : String(err))
+    }
+  }
+
   const addLine = (e: FormEvent) => {
     e.preventDefault()
     if (!name.trim()) return
@@ -62,9 +88,21 @@ export default function Receipts({ original, onDone }: { original?: Bill; onDone
         <button aria-label={t('delete') + ' ' + l.name} onClick={() => original ? setCopy(list => list.filter(item => item.key !== l.key)) : remove(l.key)}>×</button>
       </div>)}
       <strong>{t('total')} · {fmt(totals.total, settings.currency)}</strong>
-      <label>{t('customer')} ({t('optional')})<input className={field} value={customer} onChange={e => setCustomer(e.target.value)} /></label>
-      <label>{ur ? 'ادائیگی کا طریقہ' : 'Paid by'}<select className={field} value={method} onChange={e => setMethod(e.target.value as 'cash' | 'qr')}>
-        <option value="cash">{t('payCash')}</option><option value="qr">{t('payQr')}</option>
+      <label>{method === 'credit' ? t('customerRequired') : `${t('customer')} (${t('optional')})`}
+        <input className={field} list="receipt-customers" value={customer}
+          onChange={e => { setCustomer(e.target.value); setCustomerId(''); setCustomerPhone('') }} />
+        <datalist id="receipt-customers">
+          {customerList.map(c => <option key={c.id} value={c.name} />)}
+        </datalist>
+      </label>
+      {contactsSupported() && (
+        <button type="button" onClick={() => void pickContact()} className="rounded-xl border border-border py-2 text-xs font-bold text-primary">
+          {ur ? 'فون کے رابطے سے گاہک منتخب کریں' : 'Pick customer from phone contacts'}
+        </button>
+      )}
+      {contactMsg && <p role="alert" className="text-xs text-destructive">{contactMsg}</p>}
+      <label>{ur ? 'ادائیگی کا طریقہ' : 'Paid by'}<select className={field} value={method} onChange={e => setMethod(e.target.value as 'cash' | 'qr' | 'credit')}>
+        <option value="cash">{t('payCash')}</option><option value="qr">{t('payQr')}</option><option value="credit">{t('payCredit')}</option>
       </select></label>
       <label>{ur ? 'کوریئر' : 'Courier'}<input className={field} value={courier} onChange={e => setCourier(e.target.value)} /></label>
       <label>{ur ? 'ریمارکس' : 'Remarks'}<input className={field} value={remarks} onChange={e => setRemarks(e.target.value)} /></label>
@@ -73,10 +111,22 @@ export default function Receipts({ original, onDone }: { original?: Bill; onDone
         <label>{ur ? 'پچھلا بقایا' : 'Previous balance'}<input type="number" step="0.01" className={field} placeholder="0" value={previous} onChange={e => setPrevious(e.target.value)} /></label>
       </div>
       <button disabled={!!name || !!price || Number(received) < 0} className="bg-primary text-white py-3 rounded-xl font-bold disabled:opacity-40" onClick={() => {
-        const details = { courier, remarks, preparedBy: userName, received: received === '' ? totals.total : Number(received), previousBalance: Number(previous) }
         if (!lines.length) return
-        setBill(save(method, original?.discountType ?? 'none', original?.discountValue ?? 0, customer, details, original ? copy : undefined))
-        setCopy([]); setCustomer(''); setCourier(''); setRemarks(''); setReceived(''); setPrevious('')
+        // credit sales need a ledger customer — refuse to save without one
+        if (method === 'credit' && !customer.trim()) {
+          setContactMsg(t('creditNeedsCustomer'))
+          return
+        }
+        setContactMsg('')
+        // reuse picked id or create/match one
+        let customerRef: { id: string; phone?: string } | undefined = customerId ? { id: customerId, phone: customerPhone || undefined } : undefined
+        if (method === 'credit' && customer.trim()) {
+          const c = customerRef ? { id: customerRef.id, phone: customerRef.phone } : ensureCustomer(customer, customerPhone || undefined)
+          customerRef = { id: c.id, phone: c.phone }
+        }
+        const details = { courier, remarks, preparedBy: userName, received: received === '' ? (method === 'credit' ? 0 : totals.total) : Number(received), previousBalance: Number(previous) }
+        setBill(save(method, original?.discountType ?? 'none', original?.discountValue ?? 0, customer, details, original ? copy : undefined, customerRef))
+        setCopy([]); setCustomer(''); setCustomerId(''); setCustomerPhone(''); setCourier(''); setRemarks(''); setReceived(''); setPrevious('')
       }}>{t('createReceipt')}</button>
     </div>}
     <ReceiptModal bill={bill} settings={settings} onClose={() => { setBill(null); onDone?.() }} closeLabel={t('dismiss')} />

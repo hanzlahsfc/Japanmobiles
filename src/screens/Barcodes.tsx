@@ -2,10 +2,11 @@ import { useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { useStore } from '../store'
 import { useLang } from '../useLang'
+import { toast } from '../lib/toast'
 import { randomBarcode } from '../lib/labels'
 import { renderTag, tagElement, type TagProduct } from '../lib/tag'
 import { printTag } from '../lib/labelpos'
-import { anyPrinterConnected } from '../lib/printer'
+import { anyPrinterConnected, connectAndroidBluetoothPrinter, isAndroidBrowser } from '../lib/printer'
 
 import type { BarcodeLogEntry } from '../types'
 
@@ -59,7 +60,18 @@ export default function Barcodes({ original }: { original?: BarcodeLogEntry }) {
     if (!label || printing) return
     setPrinting(true)
     try {
-      if (settings.labelOutput?.startsWith('speedx-') || (settings.labelOutput !== 'driver' && anyPrinterConnected())) {
+      if (isAndroidBrowser() && settings.labelOutput !== 'speedx-usb') {
+        try {
+          await connectAndroidBluetoothPrinter()
+          await printTag(label.canvas, 'speedx-ble')
+        } catch (err) {
+          // BLE connect/print failed — fall back to the system print screen
+          console.warn('BLE label print failed, using browser print', err)
+          toast(t('printFallback'))
+          document.body.classList.add('label-print')
+          window.print()
+        }
+      } else if (settings.labelOutput?.startsWith('speedx-') || (settings.labelOutput !== 'driver' && anyPrinterConnected())) {
         await printTag(label.canvas, settings.labelOutput)
       } else {
         document.body.classList.add('label-print')
