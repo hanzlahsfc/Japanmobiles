@@ -4,12 +4,12 @@ import { stripEmoji } from './bill'
 
 type ElementStyle = { x: number; y: number; size: number; text: string }
 export const tagDefaults = {
-  title: { text: 'Japan', x: 50, y: 14, size: 44 },
-  subtitle: { text: 'Mobile & Accessories', x: 50, y: 28, size: 18 },
-  product: { text: '{name} {price}', x: 50, y: 40, size: 17 },
+  title: { text: 'Japan', x: 50, y: 14, size: 36 },
+  subtitle: { text: 'Mobile & Accessories', x: 50, y: 34, size: 18 },
+  product: { text: '{name} {price}', x: 50, y: 44, size: 17 },
   bars: { text: '{barcode}', x: 50, y: 61, size: 56 },
-  caption: { text: '{barcode}', x: 50, y: 78, size: 13 },
-  warranty: { text: '', x: 3, y: 92, size: 13 },
+  caption: { text: '{barcode}', x: 50, y: 78, size: 15 },
+  warranty: { text: '', x: 50, y: 92, size: 13 },
 } satisfies Record<string, ElementStyle>
 export type TagKey = keyof typeof tagDefaults
 export type TagTemplate = Partial<Record<TagKey, Partial<ElementStyle>>> & { underline?: boolean; pricePrefix?: string; barcodeWidth?: number }
@@ -54,38 +54,12 @@ export function renderTag(p: TagProduct, settings: Settings, now = new Date()) {
     const available = 2 * Math.min(x, canvas.width - x) - 4
     const size = Math.max(1, Math.round(el.size * canvas.height / 240))
     if (key === 'warranty') {
-      // Warranty is a bottom-left line: optional period, then either the until
-      // date or a hand-drawn underline. OFF (no text, no date) prints nothing.
-      const productWarranty = (p.warranty ?? '').trim()
-      const templateWarranty = el.text.trim()
-      let sources: string[]
-      if (productWarranty) {
-        sources = [productWarranty]
-        // Old records stored only "Warranty" on the product and the period in
-        // the saved template, so keep using that period when it exists.
-        if (productWarranty.toLowerCase() === 'warranty' && templateWarranty) sources.push(templateWarranty)
-      } else if (p.warranty !== undefined) {
-        sources = []
-      } else {
-        sources = [templateWarranty]
-      }
-      const period = sources.find(t => t && t.toLowerCase() !== 'warranty') ?? ''
-      const generic = sources.some(t => t.toLowerCase() === 'warranty')
-      const date = p.warrantyEnd ? p.warrantyEnd.split('-').reverse().join('/') : ''
-      let text = period
-      if (date) text = text ? text + ' ' + date : date
-      if (!text && generic) text = 'Warranty'
-      if (!text) continue
-      const left = Math.round(el.x / 100 * canvas.width)
-      const maxWidth = canvas.width - left - 8
-      ctx.textAlign = 'left'
+      // Warranty is a write-in blank: always print a short, centred underline
+      // for a pen. Never print the period, the date, or the word "Warranty".
+      const width = Math.round(canvas.width * 0.3)
+      const left = Math.round((canvas.width - width) / 2)
       ctx.fillStyle = '#111'
-      ctx.font = '600 ' + size + 'px sans-serif'
-      ctx.fillText(text, left, y, maxWidth)
-      if (!date) {
-        const width = Math.min(ctx.measureText(text).width, maxWidth)
-        ctx.fillRect(left, Math.round(y + size * 0.62), Math.round(width), Math.max(1, Math.round(size / 10)))
-      }
+      ctx.fillRect(left, y, width, Math.max(1, Math.round(size / 8)))
       continue
     }
     ctx.textAlign = 'center'
@@ -99,14 +73,15 @@ export function renderTag(p: TagProduct, settings: Settings, now = new Date()) {
     if (!text) continue
     if (key === 'bars') {
       const bars = document.createElement('canvas')
-      const targetWidth = Math.max(20, Math.round(available * (template.barcodeWidth ?? 100) / 100))
-      const barcode = { format: 'CODE128' as const, margin: 10, marginTop: 0, marginBottom: 0, height: size, displayValue: false }
-      JsBarcode(bars, text, { ...barcode, width: 1 })
-      // Pick the widest whole-pixel module width that still fits the label, so
-      // a short code uses the full width instead of sitting in the middle.
-      const modules = Math.max(1, bars.width - 20)
-      const moduleWidth = Math.max(1, Math.floor((targetWidth - 20) / modules))
-      if (moduleWidth > 1) JsBarcode(bars, text, { ...barcode, width: moduleWidth })
+      // Old templates defaulted to 100 (%); render those at the new 72% so
+      // existing shops get the narrower barcode without editing their label.
+      const savedWidth = template.barcodeWidth ?? 72
+      const percent = savedWidth === 100 ? 72 : savedWidth
+      const targetWidth = Math.max(20, Math.round(canvas.width * Math.min(100, Math.max(20, percent)) / 100))
+      // Always render thin (1 px) modules with JsBarcode's quiet-zone margin;
+      // never stretch the bars to fill the label.
+      const barcode = { format: 'CODE128' as const, margin: 10, marginTop: 0, marginBottom: 0, height: size, displayValue: false, width: 1 }
+      JsBarcode(bars, text, barcode)
       if (bars.width > targetWidth) throw new Error('Barcode is too wide. Shorten the value or move it closer to the centre.')
       ctx.imageSmoothingEnabled = false
       ctx.drawImage(bars, Math.round(x - bars.width / 2), Math.round(y - size / 2), bars.width, size)
@@ -115,7 +90,7 @@ export function renderTag(p: TagProduct, settings: Settings, now = new Date()) {
     ctx.fillStyle = key === 'subtitle' ? '#444' : key === 'caption' ? '#222' : '#111'
     ctx.font = key === 'title'
       ? 'bold ' + size + 'px Georgia, Times New Roman, serif'
-      : key === 'product'
+      : key === 'product' || key === 'caption'
         ? '900 ' + size + 'px sans-serif'
         : size + 'px sans-serif'
     ctx.fillText(text, x, y, available)
