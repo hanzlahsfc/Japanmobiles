@@ -1,8 +1,8 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { invoiceTotals, lineAmount, useStore } from '../store'
 import { useLang } from '../useLang'
-import { fmt } from '../lib/bill'
-import { customersFromBills, findCustomerInfo } from '../lib/records'
+import { fmt, formatBillDate } from '../lib/bill'
+import { customersFromBills, findCustomerInfo, isSaleBill } from '../lib/records'
 import { contactsSupported, pickContacts } from '../lib/contacts'
 import ReceiptModal from '../components/ReceiptModal'
 import type { Bill, CartLine } from '../types'
@@ -32,12 +32,31 @@ export default function Receipts({ original, onDone }: { original?: Bill; onDone
   const [customerPhone, setCustomerPhone] = useState(original?.customerPhone ?? '')
   const [contactMsg, setContactMsg] = useState('')
   const bills = useStore(s => s.bills)
+  const billSeq = useStore(s => s.billSeq)
   const customerList = useMemo(() => customersFromBills(bills), [bills])
   const ensureCustomer = useStore(s => s.ensureCustomer)
   const [method, setMethod] = useState<'cash' | 'qr' | 'credit'>(
     original?.payMethod === 'qr' || original?.payMethod === 'credit' ? original.payMethod : 'cash'
   )
   const [bill, setBill] = useState<Bill | null>(null)
+  const [billNo, setBillNo] = useState(() => String(billSeq))
+  const [query, setQuery] = useState('')
+  const [viewBill, setViewBill] = useState<Bill | null>(null)
+  const q = query.trim().toLowerCase()
+  const saleBills = useMemo(() => bills.filter(isSaleBill), [bills])
+  const matches = useMemo(() => {
+    if (!q) return []
+    return saleBills.filter(b => {
+      const haystack = [
+        b.customer ?? '',
+        b.customerPhone ?? '',
+        b.items[0]?.customerPhone ?? '',
+        String(b.no),
+        ...b.items.map(item => item.name),
+      ].join('\n').toLowerCase()
+      return haystack.includes(q)
+    })
+  }, [saleBills, q])
   const ur = lang === 'ur'
   const field = 'block mt-1 w-full border border-border rounded-xl bg-card px-3 py-2'
   const pickContact = async () => {
@@ -66,6 +85,41 @@ export default function Receipts({ original, onDone }: { original?: Bill; onDone
   }
   return <section className="p-4 max-w-xl mx-auto">
     <h1 className="text-xl font-bold mb-4">{t('createReceipt')}</h1>
+    <div className="relative mb-4">
+      <input
+        type="search"
+        className="block w-full border border-border rounded-xl bg-card px-3 py-2 pr-10"
+        placeholder={ur ? 'تلاش' : 'Search'}
+        aria-label={ur ? 'تلاش' : 'Search'}
+        value={query}
+        onChange={e => setQuery(e.target.value)}
+      />
+      {query && (
+        <button
+          type="button"
+          onClick={() => setQuery('')}
+          aria-label={ur ? 'تلاش صاف کریں' : 'Clear search'}
+          className="absolute right-2 top-1/2 -translate-y-1/2 h-7 w-7 rounded-full text-lg leading-none text-muted-foreground hover:bg-muted"
+        >×</button>
+      )}
+    </div>
+    {q && <div className="mb-4">
+      {matches.length === 0
+        ? <p className="text-center text-muted-foreground text-sm py-6">{ur ? 'کوئی نتیجہ نہیں' : 'No results'}</p>
+        : <ul className="space-y-2">
+          {matches.map(b => <li key={b.id} className="card-ios p-3">
+            <button type="button" onClick={() => setViewBill(b)} className="w-full text-start cursor-pointer">
+              <div className="flex justify-between items-center">
+                <span className="font-bold text-sm">{t('billNo')} {b.no}</span>
+                <span className="font-extrabold text-primary">{fmt(b.total, settings.currency)}</span>
+              </div>
+              <div className="text-xs text-muted-foreground mt-0.5">
+                {[formatBillDate(b.date), b.customer].filter(Boolean).join(' · ')}
+              </div>
+            </button>
+          </li>)}
+        </ul>}
+    </div>}
     <form onSubmit={addLine} className="card-ios p-4 grid gap-3">
       <label>{ur ? 'آئٹم کوڈ' : 'Item code'}<input className={field} value={code} onChange={e => setCode(e.target.value)} /></label>
       <label>{t('name')}<input className={field} value={name} onChange={e => setName(e.target.value)} required /></label>
@@ -88,6 +142,10 @@ export default function Receipts({ original, onDone }: { original?: Bill; onDone
         <button aria-label={t('delete') + ' ' + l.name} onClick={() => original ? setCopy(list => list.filter(item => item.key !== l.key)) : remove(l.key)}>×</button>
       </div>)}
       <strong>{t('total')} · {fmt(totals.total, settings.currency)}</strong>
+      <label>{ur ? 'انوائس نمبر' : 'Invoice number'}
+        <input className={field} type="number" min="1" step="1" inputMode="numeric" value={billNo}
+          onChange={e => setBillNo(e.target.value)} />
+      </label>
       <label>{method === 'credit' ? t('customerRequired') : `${t('customer')} (${t('optional')})`}
         <input className={field} list="receipt-customers" value={customer}
           onChange={e => { setCustomer(e.target.value); setCustomerId(''); setCustomerPhone('') }} />
@@ -117,6 +175,18 @@ export default function Receipts({ original, onDone }: { original?: Bill; onDone
           setContactMsg(t('creditNeedsCustomer'))
           return
         }
+        const chosenNo = Number(billNo)
+        if (!Number.isInteger(chosenNo) || chosenNo < 1) {
+          setContactMsg(ur ? 'انوائس نمبر ایک مثبت عدد ہونا چاہیے' : 'Invoice number must be a positive whole number')
+          return
+        }
+        // Duplicate invoice numbers are allowed, but only after an explicit confirmation.
+        if (saleBills.some(b => b.no === chosenNo)) {
+          const warning = ur
+            ? `بل نمبر ${chosenNo} پہلے سے موجود ہے۔ کیا آپ اسی نمبر سے دوسرا بل بنانا چاہتے ہیں؟`
+            : `Invoice number ${chosenNo} already exists. Create another bill with the same number?`
+          if (!confirm(warning)) return
+        }
         setContactMsg('')
         // reuse picked id or create/match one
         let customerRef: { id: string; phone?: string } | undefined = customerId ? { id: customerId, phone: customerPhone || undefined } : undefined
@@ -125,10 +195,13 @@ export default function Receipts({ original, onDone }: { original?: Bill; onDone
           customerRef = { id: c.id, phone: c.phone }
         }
         const details = { courier, remarks, preparedBy: userName, received: received === '' ? (method === 'credit' ? 0 : totals.total) : Number(received), previousBalance: Number(previous) }
-        setBill(save(method, original?.discountType ?? 'none', original?.discountValue ?? 0, customer, details, original ? copy : undefined, customerRef, { postLedger: !original }))
+        setBill(save(method, original?.discountType ?? 'none', original?.discountValue ?? 0, customer, details, original ? copy : undefined, customerRef, { postLedger: !original, billNo: chosenNo }))
+        // Continue from the store's updated next auto number (highest used + 1).
+        setBillNo(String(useStore.getState().billSeq))
         setCopy([]); setCustomer(''); setCustomerId(''); setCustomerPhone(''); setCourier(''); setRemarks(''); setReceived(''); setPrevious('')
       }}>{t('createReceipt')}</button>
     </div>}
     <ReceiptModal bill={bill} settings={settings} onClose={() => { setBill(null); onDone?.() }} closeLabel={t('dismiss')} />
+    <ReceiptModal bill={viewBill} settings={settings} onClose={() => setViewBill(null)} closeLabel={t('dismiss')} />
   </section>
 }

@@ -10,6 +10,9 @@ import ReceiptModal from '../components/ReceiptModal'
 
 const PAGE_SIZE = 30
 
+const matchesQuery = (q: string, ...parts: (string | number | null | undefined)[]) =>
+  parts.some((part) => part != null && String(part).toLowerCase().includes(q))
+
 export default function History({ openReceipt }: { openReceipt: () => void }) {
   const { t, lang } = useLang()
   const bills = useStore((s) => s.bills)
@@ -17,6 +20,7 @@ export default function History({ openReceipt }: { openReceipt: () => void }) {
   const settings = useStore((s) => s.settings)
   const [tab, setTab] = useState<'receipts' | 'barcodes' | 'ledger'>('receipts')
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
+  const [query, setQuery] = useState('')
   const [view, setView] = useState<Bill | null>(null)
 
   const [reuseLabel, setReuseLabel] = useState<BarcodeLogEntry | null>(null)
@@ -28,12 +32,61 @@ export default function History({ openReceipt }: { openReceipt: () => void }) {
   // ledger/purchase record rows live in `bills` for sync but aren't sales receipts
   const saleBills = useMemo(() => bills.filter(isSaleBill), [bills])
   const ledger = useMemo(() => ledgerEntries(bills).sort((a, b) => b.entry.at.localeCompare(a.entry.at)), [bills])
-  const visibleBills = useMemo(() => saleBills.slice(0, visibleCount), [saleBills, visibleCount])
-  const remainingBills = Math.max(0, saleBills.length - visibleBills.length)
-  const visibleLog = useMemo(() => barcodeLog.slice(0, visibleCount), [barcodeLog, visibleCount])
-  const remainingLog = Math.max(0, barcodeLog.length - visibleLog.length)
-  const visibleLedger = useMemo(() => ledger.slice(0, visibleCount), [ledger, visibleCount])
-  const remainingLedger = Math.max(0, ledger.length - visibleLedger.length)
+
+  const q = query.trim().toLowerCase()
+  const hasQuery = q !== ''
+  const filteredBills = useMemo(() => {
+    if (!q) return saleBills
+    return saleBills.filter((b) =>
+      matchesQuery(
+        q,
+        b.customer,
+        b.customerPhone,
+        b.no,
+        b.date,
+        formatBillDate(b.date),
+        b.total,
+        b.total.toLocaleString('en-PK'),
+        ...b.items.map((it) => it.name),
+      ),
+    )
+  }, [saleBills, q])
+  const filteredLog = useMemo(() => {
+    if (!q) return barcodeLog
+    return barcodeLog.filter((e) =>
+      matchesQuery(q, e.name, e.barcode, e.letterCode, e.price, e.price.toLocaleString('en-PK')),
+    )
+  }, [barcodeLog, q])
+  const filteredLedger = useMemo(() => {
+    if (!q) return ledger
+    return ledger.filter(({ bill, entry }) =>
+      matchesQuery(
+        q,
+        entry.customerName,
+        entry.phone,
+        entry.billNo,
+        entry.note,
+        entry.amount,
+        entry.amount.toLocaleString('en-PK'),
+        entry.at,
+        formatBillDate(entry.at),
+        bill.no,
+        ...bill.items.map((it) => it.name),
+      ),
+    )
+  }, [ledger, q])
+
+  const visibleBills = useMemo(() => filteredBills.slice(0, visibleCount), [filteredBills, visibleCount])
+  const remainingBills = Math.max(0, filteredBills.length - visibleBills.length)
+  const visibleLog = useMemo(() => filteredLog.slice(0, visibleCount), [filteredLog, visibleCount])
+  const remainingLog = Math.max(0, filteredLog.length - visibleLog.length)
+  const visibleLedger = useMemo(() => filteredLedger.slice(0, visibleCount), [filteredLedger, visibleCount])
+  const remainingLedger = Math.max(0, filteredLedger.length - visibleLedger.length)
+
+  const changeQuery = (next: string) => {
+    setQuery(next)
+    setVisibleCount(PAGE_SIZE)
+  }
 
   const switchTab = (next: 'receipts' | 'barcodes' | 'ledger') => {
     setTab(next)
@@ -51,6 +104,27 @@ export default function History({ openReceipt }: { openReceipt: () => void }) {
 
   return (
     <div className="px-4 pt-3">
+      {/* search */}
+      <div className="relative mb-3">
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => changeQuery(e.target.value)}
+          placeholder={ur ? 'تلاش' : 'Search'}
+          className="w-full rounded-xl border border-border bg-card px-3 py-2.5 pe-10 text-sm [&::-webkit-search-cancel-button]:appearance-none"
+        />
+        {query !== '' && (
+          <button
+            type="button"
+            onClick={() => changeQuery('')}
+            aria-label={ur ? 'تلاش صاف کریں' : 'Clear search'}
+            className="absolute inset-y-0 end-2 my-auto w-7 h-7 rounded-full grid place-items-center text-lg leading-none text-muted-foreground hover:bg-muted cursor-pointer"
+          >
+            ×
+          </button>
+        )}
+      </div>
+
       {/* receipts / barcodes / ledger tabs */}
       <div className="grid grid-cols-3 gap-2 mb-3">
         {(['receipts', 'barcodes', 'ledger'] as const).map((k) => (
@@ -89,7 +163,11 @@ export default function History({ openReceipt }: { openReceipt: () => void }) {
                 </div>
               </li>
             ))}
-            {saleBills.length === 0 && <li className="text-center text-muted-foreground text-sm py-10">{t('noBills')}</li>}
+            {filteredBills.length === 0 && (
+              <li className="text-center text-muted-foreground text-sm py-10">
+                {hasQuery ? (ur ? 'کوئی نتیجہ نہیں' : 'No results') : t('noBills')}
+              </li>
+            )}
           </ul>
 
           {remainingBills > 0 && (
@@ -125,8 +203,10 @@ export default function History({ openReceipt }: { openReceipt: () => void }) {
                 </div>
               </li>
             ))}
-            {barcodeLog.length === 0 && (
-              <li className="text-center text-muted-foreground text-sm py-10">{t('noBarcodeHistory')}</li>
+            {filteredLog.length === 0 && (
+              <li className="text-center text-muted-foreground text-sm py-10">
+                {hasQuery ? (ur ? 'کوئی نتیجہ نہیں' : 'No results') : t('noBarcodeHistory')}
+              </li>
             )}
           </ul>
 
@@ -174,8 +254,12 @@ export default function History({ openReceipt }: { openReceipt: () => void }) {
                 </div>
               </li>
             ))}
-            {ledger.length === 0 && (
-              <li className="text-center text-muted-foreground text-sm py-10 card-ios">{ur ? 'ابھی کوئی انٹری نہیں۔' : 'No ledger entries yet.'}</li>
+            {filteredLedger.length === 0 && (
+              <li className="text-center text-muted-foreground text-sm py-10 card-ios">
+                {hasQuery
+                  ? (ur ? 'کوئی نتیجہ نہیں' : 'No results')
+                  : (ur ? 'ابھی کوئی انٹری نہیں۔' : 'No ledger entries yet.')}
+              </li>
             )}
           </ul>
           {remainingLedger > 0 && (
