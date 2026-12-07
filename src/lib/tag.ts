@@ -30,6 +30,28 @@ export function tagElement(template: TagTemplate, key: TagKey) {
   return element
 }
 
+/** Split a name into at most two lines, balancing the lines as evenly as possible. */
+function splitTagName(text: string, ctx: CanvasRenderingContext2D) {
+  const words = text.split(/\s+/).filter(Boolean)
+  if (words.length > 1) {
+    let split = 1
+    let best = Infinity
+    for (let i = 1; i < words.length; i++) {
+      const first = words.slice(0, i).join(' ')
+      const second = words.slice(i).join(' ')
+      const widest = Math.max(ctx.measureText(first).width, ctx.measureText(second).width)
+      if (widest < best) {
+        best = widest
+        split = i
+      }
+    }
+    return [words.slice(0, split).join(' '), words.slice(split).join(' ')]
+  }
+  // A single unbroken word: split roughly in half so it can still use two lines.
+  const middle = Math.ceil(text.length / 2)
+  return [text.slice(0, middle), text.slice(middle)]
+}
+
 export function renderTag(p: TagProduct, settings: Settings, now = new Date()) {
   const template = settings.tagTemplate ?? {}
   const values = {
@@ -43,23 +65,94 @@ export function renderTag(p: TagProduct, settings: Settings, now = new Date()) {
   // The shop printer always uses 50 mm × 30 mm labels at 8 dots/mm.
   canvas.width = 400
   canvas.height = 240
+  const width = canvas.width
+  const height = canvas.height
   const ctx = canvas.getContext('2d')!
   ctx.fillStyle = 'white'
-  ctx.fillRect(0, 0, canvas.width, canvas.height)
+  ctx.fillRect(0, 0, width, height)
   ctx.textBaseline = 'middle'
+
+  const margin = 10
+  const contentWidth = width - margin * 2
+
+  // The product name lives between the subtitle and a fixed price line.
+  const subtitle = tagElement(template, 'subtitle')
+  const subtitleSize = Math.max(1, Math.round(subtitle.size * height / 240))
+  const subtitleY = Math.round(subtitle.y / 100 * height)
+  const nameTop = subtitleY + subtitleSize / 2 + 3
+
+  const product = tagElement(template, 'product')
+  const priceSize = Math.max(11, Math.round(product.size * height / 240))
+  const priceY = Math.round(height * 0.53)
+  const priceTop = priceY - priceSize / 2
+  const nameBottom = priceTop - 3
+
+  // Bars sit below the reserved price line, with the caption directly under them.
+  const barsElement = tagElement(template, 'bars')
+  const barsWanted = Math.max(1, Math.round(barsElement.size * height / 240))
+  const caption = tagElement(template, 'caption')
+  const captionSize = Math.max(1, Math.round(caption.size * height / 240))
+  const barsTop = Math.ceil(priceY + priceSize / 2 + 4)
+  // Keep the caption clear of the write-in warranty underline.
+  const barsBottomLimit = Math.floor(height * 0.90 - captionSize - 4)
+  const barsHeight = Math.max(12, Math.min(barsWanted, barsBottomLimit - barsTop))
+  const barsY = barsTop + barsHeight / 2
+  const captionY = Math.round(barsTop + barsHeight + captionSize / 2 + 4)
+
+  const drawProduct = () => {
+    // Reserved price line: always drawn at full available width when enabled,
+    // and never pushed out by a long item name.
+    if (settings.labelShowPrice) {
+      ctx.textAlign = 'center'
+      ctx.fillStyle = '#111'
+      ctx.font = '900 ' + priceSize + 'px sans-serif'
+      const price = tagPricePrefix(template.pricePrefix) + p.price
+      ctx.fillText(price, width / 2, priceY, contentWidth)
+    }
+
+    const name = stripEmoji(p.name).trim()
+    if (!name) return
+    const minSize = 11
+    let size = priceSize
+    ctx.textAlign = 'center'
+    ctx.fillStyle = '#111'
+    ctx.font = '900 ' + size + 'px sans-serif'
+    // First shrink the single-line name down to the minimum readable size.
+    while (size > minSize && ctx.measureText(name).width > contentWidth) {
+      size -= 1
+      ctx.font = '900 ' + size + 'px sans-serif'
+    }
+    if (ctx.measureText(name).width <= contentWidth) {
+      ctx.fillText(name, width / 2, (nameTop + nameBottom) / 2, contentWidth)
+      return
+    }
+
+    // Still too wide even at the minimum: wrap to at most two lines.
+    const [first, second] = splitTagName(name, ctx)
+    const lineHeight = Math.min(size * 1.2, Math.max(1, nameBottom - nameTop) / 2)
+    const centerY = (nameTop + nameBottom) / 2
+    const firstY = centerY - lineHeight / 2
+    ctx.fillText(first, width / 2, firstY, contentWidth)
+    if (second) ctx.fillText(second, width / 2, firstY + lineHeight, contentWidth)
+  }
+
   for (const key of Object.keys(tagDefaults) as TagKey[]) {
     const el = tagElement(template, key)
-    const x = Math.round(el.x / 100 * canvas.width)
-    const y = Math.round(el.y / 100 * canvas.height)
-    const available = 2 * Math.min(x, canvas.width - x) - 4
-    const size = Math.max(1, Math.round(el.size * canvas.height / 240))
+    const x = Math.round(el.x / 100 * width)
+    const available = 2 * Math.min(x, width - x) - 4
+    const size = Math.max(1, Math.round(el.size * height / 240))
     if (key === 'warranty') {
-      // Warranty is a write-in blank: always print a short, centred underline
-      // for a pen. Never print the period, the date, or the word "Warranty".
-      const width = Math.round(canvas.width * 0.3)
-      const left = Math.round((canvas.width - width) / 2)
+      // Warranty is a write-in blank: print a short, centred underline only
+      // when a warranty is actually attached. Never print a date or text.
+      if (!p.warranty?.trim() && !p.warrantyEnd?.trim()) continue
+      const underlineWidth = Math.round(width * 0.3)
+      const left = Math.round((width - underlineWidth) / 2)
       ctx.fillStyle = '#111'
-      ctx.fillRect(left, y, width, Math.max(1, Math.round(size / 8)))
+      ctx.fillRect(left, Math.round(el.y / 100 * height), underlineWidth, Math.max(1, Math.round(size / 8)))
+      continue
+    }
+    if (key === 'product') {
+      drawProduct()
       continue
     }
     ctx.textAlign = 'center'
@@ -72,28 +165,45 @@ export function renderTag(p: TagProduct, settings: Settings, now = new Date()) {
     }
     if (!text) continue
     if (key === 'bars') {
-      const bars = document.createElement('canvas')
-      // Old templates defaulted to 100 (%); render those at the new 72% so
-      // existing shops get the narrower barcode without editing their label.
-      const savedWidth = template.barcodeWidth ?? 72
-      const percent = savedWidth === 100 ? 72 : savedWidth
-      const targetWidth = Math.max(20, Math.round(canvas.width * Math.min(100, Math.max(20, percent)) / 100))
-      // Always render thin (1 px) modules with JsBarcode's quiet-zone margin;
-      // never stretch the bars to fill the label.
-      const barcode = { format: 'CODE128' as const, margin: 10, marginTop: 0, marginBottom: 0, height: size, displayValue: false, width: 1 }
-      JsBarcode(bars, text, barcode)
+      // Cap the barcode at 75% of the label. Old templates using 100% or 72%
+      // are rendered at 75% without needing to be edited.
+      const savedWidth = template.barcodeWidth
+      const percent = savedWidth === undefined || savedWidth === 100 || savedWidth === 72
+        ? 75
+        : Math.min(75, savedWidth)
+      const targetWidth = Math.max(20, Math.round(width * Math.max(20, percent) / 100))
+      const renderBars = (moduleWidth: number) => {
+        const bars = document.createElement('canvas')
+        JsBarcode(bars, text, {
+          format: 'CODE128' as const,
+          margin: 10,
+          marginTop: 0,
+          marginBottom: 0,
+          height: barsHeight,
+          displayValue: false,
+          width: moduleWidth,
+        })
+        return bars
+      }
+      // Thin modules by default; go to 2 px only when the code is still far
+      // narrower than the 75% cap and the wider bars stay inside it.
+      let bars = renderBars(1)
+      if (bars.width < targetWidth * 0.6) {
+        const wider = renderBars(2)
+        if (wider.width <= targetWidth) bars = wider
+      }
       if (bars.width > targetWidth) throw new Error('Barcode is too wide. Shorten the value or move it closer to the centre.')
       ctx.imageSmoothingEnabled = false
-      ctx.drawImage(bars, Math.round(x - bars.width / 2), Math.round(y - size / 2), bars.width, size)
+      ctx.drawImage(bars, Math.round(width / 2 - bars.width / 2), Math.round(barsY - barsHeight / 2), bars.width, barsHeight)
       continue
     }
     ctx.fillStyle = key === 'subtitle' ? '#444' : key === 'caption' ? '#222' : '#111'
     ctx.font = key === 'title'
       ? 'bold ' + size + 'px Georgia, Times New Roman, serif'
-      : key === 'product' || key === 'caption'
+      : key === 'caption'
         ? '900 ' + size + 'px sans-serif'
         : size + 'px sans-serif'
-    ctx.fillText(text, x, y, available)
+    ctx.fillText(text, x, key === 'caption' ? captionY : Math.round(el.y / 100 * height), available)
   }
   return canvas
 }
