@@ -17,7 +17,6 @@ export default function Barcodes({ original }: { original?: BarcodeLogEntry }) {
   const [name, setName] = useState(original?.name ?? '')
   const [price, setPrice] = useState(original ? String(original.price) : '')
   const [barcode, setBarcode] = useState(original?.barcode ?? '')
-  const [warrantyStart, setWarrantyStart] = useState(original?.warrantyStart ?? '')
   const [warrantyEnd, setWarrantyEnd] = useState(original?.warrantyEnd ?? '')
   const [letterCode, setLetterCode] = useState(original?.letterCode ?? '')
   const labelSettings = { ...settings, ...original?.labelSettings }
@@ -35,12 +34,8 @@ export default function Barcodes({ original }: { original?: BarcodeLogEntry }) {
   const field = 'mt-1 w-full rounded-xl border border-border bg-card px-3 py-2'
   const generate = (event: FormEvent) => {
     event.preventDefault()
-    const product = { name: name.trim(), price: Number(price), barcode: barcode.trim() || randomBarcode(), letterCode: letterCode.trim() || undefined, warrantyStart: warrantyStart || undefined, warrantyEnd: warrantyEnd || undefined }
+    const product = { name: name.trim(), price: Number(price), barcode: barcode.trim() || randomBarcode(), letterCode: letterCode.trim() || undefined, warrantyEnd: warrantyEnd || undefined }
     if (!product.name) return
-    if ((warrantyStart || warrantyEnd) && (!warrantyStart || !warrantyEnd || warrantyEnd < warrantyStart)) {
-      setMessage(ur ? 'وارنٹی کی درست آغاز اور اختتام کی تاریخ درج کریں۔' : 'Enter both warranty dates. Expiry must be on or after the start date.')
-      return
-    }
     try {
       const template = labelSettings.tagTemplate
       const snapshot = {
@@ -92,14 +87,9 @@ export default function Barcodes({ original }: { original?: BarcodeLogEntry }) {
       <label>{ur ? 'وارنٹی' : 'Warranty'}
         <input className={field} value={warranty} placeholder={ur ? 'بغیر وارنٹی کے لیے خالی چھوڑیں' : 'Leave blank for no warranty'} onChange={e => setWarranty(e.target.value)} />
       </label>
-      <div className="grid grid-cols-2 gap-3">
-        <label>{ur ? 'وارنٹی شروع' : 'Warranty start'}
-          <input className={field} type="date" value={warrantyStart} required={!!warrantyEnd} onChange={e => setWarrantyStart(e.target.value)} />
-        </label>
-        <label>{ur ? 'وارنٹی ختم' : 'Warranty expiry'}
-          <input className={field} type="date" min={warrantyStart || undefined} value={warrantyEnd} required={!!warrantyStart} onChange={e => setWarrantyEnd(e.target.value)} />
-        </label>
-      </div>
+      <label>{ur ? 'وارنٹی ختم' : 'Warranty until'}
+        <input className={field} type="date" value={warrantyEnd} onChange={e => setWarrantyEnd(e.target.value)} />
+      </label>
       <button className="rounded-xl bg-primary text-white py-3 font-bold">{t('generateBarcode')}</button>
     </form>
     {label && <div className="card-ios p-4 mt-4 grid gap-3">

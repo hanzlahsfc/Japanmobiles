@@ -60,7 +60,6 @@ export default function Ledger() {
   const [pBarcode, setPBarcode] = useState('')
   const [pLetter, setPLetter] = useState('')
   const [pWarranty, setPWarranty] = useState('')
-  const [pWStart, setPWStart] = useState('')
   const [pWEnd, setPWEnd] = useState('')
   const [pDealer, setPDealer] = useState('')
   const [pDate, setPDate] = useState(() => new Date().toISOString().slice(0, 10))
@@ -115,24 +114,19 @@ export default function Ledger() {
 
   const resetPurchase = () => {
     setPName(''); setPPrice(''); setPBarcode(''); setPLetter(''); setPWarranty('')
-    setPWStart(''); setPWEnd(''); setPDealer(''); setPDate(new Date().toISOString().slice(0, 10))
+    setPWEnd(''); setPDealer(''); setPDate(new Date().toISOString().slice(0, 10))
     setPBuyPrice(''); setPQty('1'); setLabelPreview(null); setPMsg('')
   }
 
   const buildPurchase = (): Omit<PurchaseRecord, 'deviceId' | 'deviceName' | 'at'> | null => {
     const name = pName.trim()
     if (!name) return null
-    if ((pWStart || pWEnd) && (!pWStart || !pWEnd || pWEnd < pWStart)) {
-      setPMsg(ur ? 'وارنٹی کی درست تاریخیں درج کریں۔' : 'Enter both warranty dates. Expiry must be on or after the start date.')
-      return null
-    }
     return {
       name,
       price: Number(pPrice) || 0,
       barcode: pBarcode.trim() || randomBarcode(),
       letterCode: pLetter.trim() || undefined,
       warranty: pWarranty.trim() || undefined,
-      warrantyStart: pWStart || undefined,
       warrantyEnd: pWEnd || undefined,
       dealer: pDealer.trim() || undefined,
       purchaseDate: pDate || undefined,
@@ -148,7 +142,7 @@ export default function Ledger() {
     try {
       // Render first so a bad barcode doesn't save a record without a label.
       const canvas = renderTag(
-        { name: purchase.name, price: purchase.price, barcode: purchase.barcode, letterCode: purchase.letterCode, warrantyStart: purchase.warrantyStart, warrantyEnd: purchase.warrantyEnd },
+        { name: purchase.name, price: purchase.price, barcode: purchase.barcode, letterCode: purchase.letterCode, warrantyEnd: purchase.warrantyEnd },
         { ...settings, tagTemplate: { ...settings.tagTemplate, warranty: { ...settings.tagTemplate?.warranty, text: purchase.warranty ?? '' } } },
       )
       addPurchaseRecord(purchase)
@@ -330,12 +324,8 @@ export default function Ledger() {
               </div>
               <input className={field} placeholder={ur ? 'بارکوڈ کے نیچے حروف' : 'Letters under barcode'} value={pLetter} onChange={(e) => setPLetter(e.target.value)} />
               <input className={field} placeholder={ur ? 'وارنٹی (اختیاری)' : 'Warranty (optional)'} value={pWarranty} onChange={(e) => setPWarranty(e.target.value)} />
-              <div className="grid grid-cols-2 gap-3">
-                <label className="text-xs font-medium">{ur ? 'وارنٹی شروع' : 'Warranty start'}
-                  <input className={field} type="date" value={pWStart} required={!!pWEnd} onChange={(e) => setPWStart(e.target.value)} /></label>
-                <label className="text-xs font-medium">{ur ? 'وارنٹی ختم' : 'Warranty expiry'}
-                  <input className={field} type="date" min={pWStart || undefined} value={pWEnd} required={!!pWStart} onChange={(e) => setPWEnd(e.target.value)} /></label>
-              </div>
+              <label className="text-xs font-medium">{ur ? 'وارنٹی ختم' : 'Warranty until'}
+                <input className={field} type="date" value={pWEnd} onChange={(e) => setPWEnd(e.target.value)} /></label>
               <div className="grid grid-cols-2 gap-3">
                 <label className="text-xs font-medium">{ur ? 'ڈیلر کا نام' : 'Dealer name'}
                   <input className={field} value={pDealer} onChange={(e) => setPDealer(e.target.value)} /></label>
