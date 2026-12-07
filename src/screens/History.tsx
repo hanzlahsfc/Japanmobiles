@@ -149,14 +149,21 @@ export default function History({ openReceipt }: { openReceipt: () => void }) {
             {visibleLedger.map(({ bill, entry }) => (
               <li key={bill.id} className="card-ios p-3 flex items-center gap-3">
                 <span className={`w-9 h-9 rounded-xl grid place-items-center shrink-0 font-bold ${
-                  entry.entryKind === 'credit' ? 'bg-destructive/10 text-destructive' : entry.entryKind === 'payment' ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground'
+                  entry.entryKind === 'credit' ? 'bg-destructive/10 text-destructive' : entry.entryKind === 'payment' ? 'bg-positive/10 text-positive' : 'bg-muted text-muted-foreground'
                 }`}>
                   {entry.entryKind === 'credit' ? '+' : entry.entryKind === 'payment' ? '−' : '•'}
                 </span>
                 <div className="flex-1 min-w-0">
                   <div className="font-semibold text-sm truncate">
                     {entry.customerName}
-                    {entry.entryKind !== 'note' && ` · ${entry.entryKind === 'credit' ? '+' : '−'} Rs ${entry.amount.toLocaleString('en-PK')}`}
+                    {entry.entryKind !== 'note' && (
+                      <>
+                        {' · '}
+                        <span className={entry.entryKind === 'credit' ? 'text-destructive' : 'text-positive'}>
+                          {t(entry.entryKind === 'credit' ? 'entryCredit' : 'entryPayment')} {entry.entryKind === 'credit' ? '+' : '−'} Rs {entry.amount.toLocaleString('en-PK')}
+                        </span>
+                      </>
+                    )}
                   </div>
                   <div className="text-xs text-muted-foreground">
                     {entry.entryKind === 'note' ? (ur ? 'گاہک شامل ہوا' : 'Customer added') : (entry.note || '')}

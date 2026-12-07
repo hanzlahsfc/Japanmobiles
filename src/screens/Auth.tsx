@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { useStore } from '../store'
 import { useLang } from '../useLang'
+import { LogoMark } from '../components/LogoMark'
 
 export default function Auth() {
   const { t } = useLang()
@@ -70,10 +71,8 @@ export default function Auth() {
 
       <div className="w-full max-w-sm relative">
         <div className="text-center text-white mb-6">
-          <div className="w-16 h-16 mx-auto rounded-3xl bg-accent grid place-items-center shadow-xl mb-3">
-            <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#14161a" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M8 7h8M8 11h8M8 15h5"/>
-            </svg>
+          <div className="flex justify-center mb-3">
+            <LogoMark size="lg" />
           </div>
           <h1 className="text-2xl font-extrabold tracking-[-0.02em]">{t('appName')}</h1>
           <p className="text-teal-100/90 text-sm mt-1">{t('tagline')}</p>

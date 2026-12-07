@@ -294,12 +294,14 @@ export default function SettingsScreen() {
             <label className="block text-xs font-medium text-muted-foreground mb-1">{t('labelSize')}</label>
             <select
               value={settings.labelSize}
-              onChange={(e) => updateSettings({ labelSize: e.target.value as 'small' | 'medium' })}
+              onChange={(e) => updateSettings({ labelSize: e.target.value as 'medium' })}
               className="w-full border border-border rounded-xl px-3 py-2.5 text-sm bg-card"
             >
-              <option value="small">{t('labelSmall')}</option>
               <option value="medium">{t('labelMedium')}</option>
             </select>
+            <p className="text-[11px] text-muted-foreground mt-1">
+              {ur ? 'دکان کا پرنٹر 50×30 ملی میٹر لیبل استعمال کرتا ہے۔' : 'The shop printer uses 50×30 mm labels.'}
+            </p>
           </div>
           <label className="flex items-center gap-2.5 text-sm cursor-pointer">
             <input
@@ -701,7 +703,7 @@ export default function SettingsScreen() {
       </section>
 
       <p className="text-center text-[11px] text-muted-foreground/70 pb-6 select-none" aria-label="App version">
-        V2.1.3
+        V2.1.4
       </p>
     </div>
   )

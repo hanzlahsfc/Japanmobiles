@@ -6,6 +6,7 @@ import Barcodes from './screens/Barcodes'
 import Auth from './screens/Auth'
 import Ledger from './screens/Ledger'
 import { Skeleton } from './components/Skeleton'
+import { LogoMark } from './components/LogoMark'
 import type { TKey } from './i18n'
 
 const Receipts = lazy(() => import('./screens/Receipts'))
@@ -25,16 +26,6 @@ function Icon({ d, size = 22 }: { d: string; size?: number }) {
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d={d} />
     </svg>
-  )
-}
-
-function LogoMark() {
-  return (
-    <div className="w-10 h-10 rounded-2xl bg-accent grid place-items-center shadow-[0_2px_10px_rgba(0,0,0,0.15)] shrink-0" aria-hidden="true">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#14161a" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M8 7h8M8 11h8M8 15h5"/>
-      </svg>
-    </div>
   )
 }
 
