@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { createPortal } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 import { useStore } from '../store'
 import { useLang } from '../useLang'
 import { toast } from '../lib/toast'
@@ -8,18 +8,47 @@ import { renderTag, tagElement, type TagProduct } from '../lib/tag'
 import { printTag } from '../lib/labelpos'
 import { anyPrinterConnected, connectAndroidBluetoothPrinter, isAndroidBrowser } from '../lib/printer'
 
-import type { BarcodeLogEntry } from '../types'
+import type { BarcodeLogEntry, Product } from '../types'
+
+type LabelJob = { canvas: HTMLCanvasElement; image: string; name: string }
+type LabelSettings = NonNullable<BarcodeLogEntry['labelSettings']>
+type LabelRecord = {
+  id?: string
+  name: string
+  price: number
+  barcode: string
+  letterCode?: string
+  warranty?: string
+  warrantyEnd?: string
+  labelSettings?: LabelSettings
+  at?: string
+}
+type LabelState = { canvas: HTMLCanvasElement; image: string; product: TagProduct; labelSettings?: LabelSettings }
+type LabelItem = BarcodeLogEntry | Product
+type SelectItem = { key: string; item: LabelItem }
 
 export default function Barcodes({ original }: { original?: BarcodeLogEntry }) {
   const { t, lang } = useLang()
   const settings = useStore(s => s.settings)
+  const products = useStore(s => s.products)
+  const addProduct = useStore(s => s.addProduct)
+  const updateProduct = useStore(s => s.updateProduct)
+  const deleteProduct = useStore(s => s.deleteProduct)
   const log = useStore(s => s.logBarcodes)
+  const barcodeLog = useStore(s => s.barcodeLog)
+  const [selected, setSelected] = useState<LabelRecord | undefined>(original)
+  const [query, setQuery] = useState('')
+  const [selectMode, setSelectMode] = useState(false)
+  const [picked, setPicked] = useState<Record<string, boolean>>({})
+  const [copiesById, setCopiesById] = useState<Record<string, number>>({})
+  const [labelCopies, setLabelCopies] = useState(1)
+  const [printImages, setPrintImages] = useState<string[]>([])
   const [name, setName] = useState(original?.name ?? '')
   const [price, setPrice] = useState(original ? String(original.price) : '')
   const [barcode, setBarcode] = useState(original?.barcode ?? '')
   const [warrantyEnd, setWarrantyEnd] = useState(original?.warrantyEnd ?? '')
   const [letterCode, setLetterCode] = useState(original?.letterCode ?? '')
-  const labelSettings = { ...settings, ...original?.labelSettings }
+  const labelSettings = { ...settings, ...selected?.labelSettings }
   // Old labels stored their warranty text in the template; turn the toggle on
   // when editing any record that already had warranty text or an end date.
   const savedWarranty = tagElement(labelSettings.tagTemplate ?? {}, 'warranty').text.trim()
@@ -28,11 +57,11 @@ export default function Barcodes({ original }: { original?: BarcodeLogEntry }) {
     return period ?? ''
   })
   const [warrantyOn, setWarrantyOn] = useState(() => !!original?.warrantyEnd || !!savedWarranty || !!(original?.warranty ?? '').trim())
-  const [label, setLabel] = useState<{ canvas: HTMLCanvasElement; image: string; product: TagProduct } | null>(() => {
+  const [label, setLabel] = useState<LabelState | null>(() => {
     if (!original) return null
     try {
       const canvas = renderTag(original, { ...settings, ...original.labelSettings }, new Date(original.at))
-      return { canvas, image: canvas.toDataURL(), product: original }
+      return { canvas, image: canvas.toDataURL(), product: original, labelSettings: original.labelSettings }
     } catch { return null }
   })
   const [message, setMessage] = useState('')
@@ -45,7 +74,7 @@ export default function Barcodes({ original }: { original?: BarcodeLogEntry }) {
     if (!product.name) return
     try {
       const template = labelSettings.tagTemplate
-      const snapshot = {
+      const snapshot: LabelSettings = {
         labelSize: settings.labelSize,
         labelShowPrice: labelSettings.labelShowPrice,
         // Toggle on → optional period (or plain "Warranty") + optional end date;
@@ -55,37 +84,350 @@ export default function Barcodes({ original }: { original?: BarcodeLogEntry }) {
       const canvas = renderTag(product, { ...settings, ...snapshot })
       const image = canvas.toDataURL()
       log([{ ...product, qty: 1, unit: 'piece', labelSettings: snapshot }])
-      setLabel({ canvas, image, product })
+      setLabel({ canvas, image, product, labelSettings: snapshot })
       setBarcode(product.barcode)
       setMessage('')
     } catch (err) { setMessage(String(err)) }
   }
-  const print = async () => {
-    if (!label || printing) return
+  const loadRecord = (entry: LabelRecord) => {
+    setSelected(entry)
+    setName(entry.name)
+    setPrice(String(entry.price))
+    setBarcode(entry.barcode)
+    setWarrantyEnd(entry.warrantyEnd ?? '')
+    setLetterCode(entry.letterCode ?? '')
+    const saved = tagElement({ ...settings, ...entry.labelSettings }.tagTemplate ?? {}, 'warranty').text.trim()
+    const period = [(entry.warranty ?? '').trim(), saved].find(p => p && p.toLowerCase() !== 'warranty')
+    setWarrantyPeriod(period ?? '')
+    setWarrantyOn(!!entry.warrantyEnd || !!saved || !!(entry.warranty ?? '').trim())
+    try {
+      const canvas = renderTag(entry, { ...settings, ...entry.labelSettings }, entry.at ? new Date(entry.at) : new Date())
+      setLabel({ canvas, image: canvas.toDataURL(), product: entry, labelSettings: entry.labelSettings })
+    } catch { setLabel(null) }
+    setMessage('')
+  }
+  const loadSaved = (product: Product) => loadRecord({
+    id: product.id,
+    name: product.name,
+    price: product.price,
+    barcode: product.barcode,
+    letterCode: product.letterCode,
+    warranty: product.warranty,
+    warrantyEnd: product.warrantyEnd,
+    labelSettings: product.labelSettings,
+  })
+  const search = query.trim().toLowerCase()
+  const matchesSearch = (item: { name: string; barcode: string; price: number }) =>
+    !search ||
+    item.name.toLowerCase().includes(search) ||
+    item.barcode.toLowerCase().includes(search) ||
+    String(item.price).includes(search)
+  const savedMatches = products.filter(matchesSearch)
+  const savedMatchIds = new Set(savedMatches.map(p => p.id))
+  const savedMatchBarcodes = new Set(savedMatches.map(p => p.barcode).filter(Boolean))
+  // Saved barcodes are the primary source; keep older log entries selectable
+  // too, without showing the same item twice when it has already been saved.
+  const historyMatches = (search ? barcodeLog.filter(matchesSearch) : barcodeLog)
+    .filter(e => !savedMatchIds.has(e.id) && !(e.barcode && savedMatchBarcodes.has(e.barcode)))
+  const selectItems: SelectItem[] = [
+    ...savedMatches.map(p => ({ key: `saved:${p.id}`, item: p })),
+    ...historyMatches.map(e => ({ key: `log:${e.id}`, item: e })),
+  ]
+  const copiesOf = (key: string) => {
+    const value = Math.floor(copiesById[key] ?? 1)
+    return Number.isFinite(value) && value > 0 ? value : 1
+  }
+  const selectedLabels = selectItems.reduce((total, { key }) => picked[key] ? total + copiesOf(key) : total, 0)
+  const browserPrint = (jobs: LabelJob[]) => {
+    flushSync(() => setPrintImages(jobs.map(job => job.image)))
+    document.body.classList.add('label-print')
+    window.print()
+  }
+  const printJobs = async (jobs: LabelJob[]) => {
+    if (jobs.length === 0 || printing) return
     setPrinting(true)
     try {
       if (isAndroidBrowser() && settings.labelOutput !== 'speedx-usb') {
         try {
           await connectAndroidBluetoothPrinter()
-          await printTag(label.canvas, 'speedx-ble')
+          for (const job of jobs) await printTag(job.canvas, 'speedx-ble')
         } catch (err) {
           // BLE connect/print failed — fall back to the system print screen
           console.warn('BLE label print failed, using browser print', err)
           toast(t('printFallback'))
-          document.body.classList.add('label-print')
-          window.print()
+          browserPrint(jobs)
         }
       } else if (settings.labelOutput?.startsWith('speedx-') || (settings.labelOutput !== 'driver' && anyPrinterConnected())) {
-        await printTag(label.canvas, settings.labelOutput)
+        for (const job of jobs) await printTag(job.canvas, settings.labelOutput)
       } else {
-        document.body.classList.add('label-print')
-        window.print()
+        browserPrint(jobs)
       }
     } catch (err) { setMessage(String(err)) }
-    finally { document.body.classList.remove('label-print'); setPrinting(false) }
+    finally { document.body.classList.remove('label-print'); setPrinting(false); setPrintImages([]) }
+  }
+  const print = () => {
+    if (!label || printing) return
+    const copies = Math.max(1, Math.floor(labelCopies) || 1)
+    void printJobs(Array.from({ length: copies }, () => ({ canvas: label.canvas, image: label.image, name: label.product.name })))
+  }
+  const atOf = (item: LabelItem) => 'at' in item ? new Date(item.at) : new Date()
+  const renderItem = (item: LabelItem) =>
+    renderTag(item, { ...settings, ...item.labelSettings }, atOf(item))
+  const reprintItem = (item: LabelItem, key: string) => {
+    if (printing) return
+    try {
+      const canvas = renderItem(item)
+      const image = canvas.toDataURL()
+      const copies = copiesOf(key)
+      void printJobs(Array.from({ length: copies }, () => ({ canvas, image, name: item.name })))
+    } catch (err) { setMessage(String(err)) }
+  }
+  const buildSelectedJobs = () => {
+    const jobs: LabelJob[] = []
+    for (const { key, item } of selectItems) {
+      if (!picked[key]) continue
+      const canvas = renderItem(item)
+      const image = canvas.toDataURL()
+      for (let i = 0; i < copiesOf(key); i++) jobs.push({ canvas, image, name: item.name })
+    }
+    return jobs
+  }
+  const printSelected = () => {
+    if (printing || selectedLabels === 0) return
+    try {
+      void printJobs(buildSelectedJobs())
+    } catch (err) { setMessage(String(err)) }
+  }
+  const save = () => {
+    if (!label) return
+    const product = label.product
+    const productName = product.name.trim()
+    if (!productName) {
+      setMessage(ur ? 'محفوظ کرنے کے لیے نام درج کریں۔' : 'Enter a name before saving.')
+      return
+    }
+    const targetId = selected?.id && products.some(p => p.id === selected.id) ? selected.id : undefined
+    const existing = products.find(p => p.id === targetId)
+      ?? products.find(p => !!p.barcode && p.barcode === product.barcode.trim())
+    const payload = {
+      name: productName,
+      price: Math.max(0, Number(product.price) || 0),
+      barcode: product.barcode.trim(),
+      unit: existing?.unit ?? 'piece' as const,
+      letterCode: product.letterCode?.trim() || undefined,
+      warranty: product.warranty ?? '',
+      warrantyEnd: product.warrantyEnd || undefined,
+      labelSettings: label.labelSettings ?? selected?.labelSettings,
+    }
+    if (existing) updateProduct(existing.id, payload)
+    else addProduct(payload)
+    setMessage(ur ? 'بارکوڈ محفوظ ہو گیا' : 'Barcode saved')
+  }
+  const deleteSaved = (product: Product) => {
+    deleteProduct(product.id)
+    setMessage(ur ? 'بارکوڈ حذف ہو گیا' : 'Barcode deleted')
   }
   return <section className="p-4 max-w-xl mx-auto">
     <h1 className="text-xl font-bold mb-4">{t('generateBarcode')}</h1>
+    <div className="mb-4">
+      <div className="relative">
+        <input
+          type="search"
+          value={query}
+          onChange={e => setQuery(e.target.value)}
+          placeholder={ur ? 'تلاش' : 'Search'}
+          aria-label={ur ? 'تلاش' : 'Search'}
+          dir="auto"
+          className="w-full rounded-xl border border-border bg-card px-3 py-2 pr-10"
+        />
+        {query !== '' && (
+          <button
+            type="button"
+            onClick={() => setQuery('')}
+            aria-label={ur ? 'تلاش صاف کریں' : 'Clear search'}
+            className="absolute inset-y-0 right-0 px-3 grid place-items-center text-lg text-muted-foreground"
+          >
+            ×
+          </button>
+        )}
+      </div>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setSelectMode(on => !on)}
+          aria-pressed={selectMode}
+          className={selectMode
+            ? 'rounded-xl bg-primary px-3 py-2 text-sm font-bold text-white'
+            : 'rounded-xl border border-border bg-card px-3 py-2 text-sm font-bold text-primary'}
+        >
+          {selectMode ? (ur ? 'انتخاب بند کریں' : 'Close select') : (ur ? 'منتخب کریں' : 'Select')}
+        </button>
+        {selectMode && (
+          <button
+            type="button"
+            onClick={printSelected}
+            disabled={printing || selectedLabels === 0}
+            className="rounded-xl bg-primary px-3 py-2 text-sm font-bold text-white disabled:opacity-40"
+          >
+            {ur ? `منتخب پرنٹ کریں (${selectedLabels} لیبل)` : `Print selected (${selectedLabels} labels)`}
+          </button>
+        )}
+      </div>
+      {selectMode ? (
+        <ul className="mt-2 space-y-2">
+          {selectItems.map(({ key, item }) => (
+            <li
+              key={key}
+              onClick={() => loadRecord(item)}
+              className="card-ios p-3 flex items-start gap-3 cursor-pointer"
+            >
+              <input
+                type="checkbox"
+                checked={!!picked[key]}
+                onClick={e => e.stopPropagation()}
+                onChange={e => setPicked(prev => ({ ...prev, [key]: e.target.checked }))}
+                aria-label={ur ? 'منتخب کریں' : 'Select'}
+                className="mt-1 h-5 w-5 accent-primary"
+              />
+              <div className="flex-1 min-w-0">
+                <div className="font-semibold text-sm truncate">{item.name}</div>
+                <div className="text-xs text-muted-foreground">{item.barcode} · {settings.currency} {item.price}</div>
+                {'active' in item && (
+                  <div className="mt-2 flex flex-wrap gap-1.5" onClick={e => e.stopPropagation()}>
+                    <button
+                      type="button"
+                      onClick={() => loadSaved(item)}
+                      className="rounded-lg border border-border px-2.5 py-1 text-[11px] font-bold text-primary"
+                    >
+                      {t('edit')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => deleteSaved(item)}
+                      className="rounded-lg border border-border px-2.5 py-1 text-[11px] font-bold text-destructive"
+                    >
+                      {t('delete')}
+                    </button>
+                  </div>
+                )}
+              </div>
+              <div className="grid gap-1 text-[11px] font-semibold text-muted-foreground">
+                <label>
+                  {t('qty')}
+                  <input
+                    type="number"
+                    min="1"
+                    step="1"
+                    value={copiesOf(key)}
+                    onChange={e => {
+                      const next = Math.max(1, Math.floor(Number(e.target.value) || 1))
+                      setCopiesById(prev => ({ ...prev, [key]: next }))
+                    }}
+                    onClick={e => e.stopPropagation()}
+                    className="mt-0.5 w-16 rounded-lg border border-border bg-card px-2 py-1 text-center text-sm font-bold text-foreground"
+                  />
+                </label>
+                {'active' in item && (
+                  <button
+                    type="button"
+                    disabled={printing}
+                    onClick={e => { e.stopPropagation(); reprintItem(item, key) }}
+                    className="rounded-lg bg-primary px-2 py-1 text-[11px] font-bold text-white disabled:opacity-40"
+                  >
+                    {t('print')}
+                  </button>
+                )}
+              </div>
+            </li>
+          ))}
+          {selectItems.length === 0 && (
+            <li className="text-center text-muted-foreground text-sm py-6">
+              {search ? (ur ? 'کوئی نتیجہ نہیں' : 'No results') : (ur ? 'ابھی کوئی بارکوڈ نہیں' : 'No barcodes yet')}
+            </li>
+          )}
+        </ul>
+      ) : (
+        <>
+          <div className="mt-3">
+            <h2 className="font-bold text-sm mb-2">{ur ? 'محفوظ بارکوڈز' : 'Saved barcodes'}</h2>
+            <ul className="space-y-2">
+              {savedMatches.map(product => (
+                <li key={product.id} className="card-ios p-3 flex items-start gap-3">
+                  <button
+                    type="button"
+                    onClick={() => loadSaved(product)}
+                    className="flex-1 min-w-0 text-start cursor-pointer"
+                  >
+                    <div className="font-semibold text-sm truncate">{product.name}</div>
+                    <div className="text-xs text-muted-foreground">{product.barcode} · {settings.currency} {product.price}</div>
+                  </button>
+                  <div className="flex flex-wrap items-end gap-1.5">
+                    <label className="grid gap-1 text-[11px] font-semibold text-muted-foreground">
+                      {t('qty')}
+                      <input
+                        type="number"
+                        min="1"
+                        step="1"
+                        value={copiesOf(`saved:${product.id}`)}
+                        onChange={e => {
+                          const next = Math.max(1, Math.floor(Number(e.target.value) || 1))
+                          setCopiesById(prev => ({ ...prev, [`saved:${product.id}`]: next }))
+                        }}
+                        className="w-14 rounded-lg border border-border bg-card px-2 py-1 text-center text-sm font-bold text-foreground"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      disabled={printing}
+                      onClick={() => reprintItem(product, `saved:${product.id}`)}
+                      className="rounded-lg bg-primary px-2.5 py-1.5 text-[11px] font-bold text-white disabled:opacity-40"
+                    >
+                      {t('print')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => loadSaved(product)}
+                      className="rounded-lg border border-border px-2.5 py-1.5 text-[11px] font-bold text-primary"
+                    >
+                      {t('edit')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => deleteSaved(product)}
+                      className="rounded-lg border border-border px-2.5 py-1.5 text-[11px] font-bold text-destructive"
+                    >
+                      {t('delete')}
+                    </button>
+                  </div>
+                </li>
+              ))}
+              {savedMatches.length === 0 && (
+                <li className="text-center text-muted-foreground text-sm py-6">
+                  {search ? (ur ? 'کوئی محفوظ نتیجہ نہیں' : 'No saved matches') : (ur ? 'ابھی کوئی محفوظ بارکوڈ نہیں' : 'No saved barcodes yet')}
+                </li>
+              )}
+            </ul>
+          </div>
+          {search !== '' && historyMatches.length > 0 && (
+            <ul className="mt-2 space-y-2">
+              <li className="text-xs font-bold text-muted-foreground mt-3">{ur ? 'بارکوڈ ہسٹری' : 'Barcode history'}</li>
+              {historyMatches.map(entry => (
+                <li key={entry.id}>
+                  <button
+                    type="button"
+                    onClick={() => loadRecord(entry)}
+                    className="w-full text-start card-ios p-3 cursor-pointer"
+                  >
+                    <div className="font-semibold text-sm truncate">{entry.name}</div>
+                    <div className="text-xs text-muted-foreground">{entry.barcode} · {settings.currency} {entry.price}</div>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </div>
     <form onSubmit={generate} onChange={() => {setLabel(null); setMessage('')}} className="card-ios p-4 grid gap-3">
       <label>{t('name')}<input required className={field} value={name} onChange={e => setName(e.target.value)} /></label>
       <label>{t('price')} ({settings.currency})<input required className={field} type="number" min="0" step="0.01" value={price} onChange={e => setPrice(e.target.value)} /></label>
@@ -120,9 +462,31 @@ export default function Barcodes({ original }: { original?: BarcodeLogEntry }) {
     </form>
     {label && <div className="card-ios p-4 mt-4 grid gap-3">
       <img className="w-full max-w-sm mx-auto" src={label.image} alt={label.product.name} />
-      <button className="bg-primary text-white rounded-xl py-3" disabled={printing} onClick={() => void print()}>{t('print')}</button>
+      <div className="flex items-end gap-2">
+        <label className="grid gap-1 text-[11px] font-semibold text-muted-foreground">
+          {t('qty')}
+          <input
+            type="number"
+            min="1"
+            step="1"
+            value={labelCopies}
+            onChange={e => setLabelCopies(Math.max(1, Math.floor(Number(e.target.value) || 1)))}
+            className="w-20 rounded-xl border border-border bg-card px-3 py-2 text-center text-base font-bold text-foreground"
+          />
+        </label>
+        <button className="flex-1 bg-primary text-white rounded-xl py-3" disabled={printing} onClick={print}>{t('print')}</button>
+        <button className="flex-1 border border-border bg-card text-primary rounded-xl py-3 font-bold" onClick={save}>{t('save')}</button>
+      </div>
     </div>}
     {message && <p role="alert">{message}</p>}
-    {label && createPortal(<div id="label-print"><style>{'@media print { @page { size: 50mm 30mm; margin: 0 } }'}</style><img src={label.image} alt="" /></div>, document.body)}
+    {(label || printImages.length > 0) && createPortal(
+      <div id="label-print">
+        <style>{'@media print { @page { size: 50mm 30mm; margin: 0 } }'}</style>
+        {(printImages.length > 0 ? printImages : label ? [label.image] : []).map((image, index) => (
+          <img key={index} src={image} alt="" />
+        ))}
+      </div>,
+      document.body,
+    )}
   </section>
 }

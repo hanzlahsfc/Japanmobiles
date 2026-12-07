@@ -7,6 +7,11 @@ export interface Product {
   price: number // per unit
   unit: Unit
   active: boolean
+  // Optional label fields so a saved barcode can be reprinted exactly.
+  letterCode?: string
+  warranty?: string
+  warrantyEnd?: string
+  labelSettings?: Pick<Settings, 'labelSize' | 'labelShowPrice' | 'tagTemplate'>
 }
 
 export interface CartLine {

@@ -34,8 +34,18 @@ export default function Ledger() {
   const addPurchaseRecord = useStore((s) => s.addPurchaseRecord)
 
   const [sub, setSub] = useState<SubTab>('customers')
+  const [query, setQuery] = useState('')
   const customers = useMemo(() => customersFromBills(bills), [bills])
   const purchases = useMemo(() => latestPurchases(bills), [bills])
+
+  // Live customer search: name or phone, case-insensitive.
+  const q = query.trim().toLowerCase()
+  const filteredCustomers = useMemo(() => {
+    if (!q) return customers
+    return customers.filter(
+      (c) => c.name.toLowerCase().includes(q) || (c.phone || '').toLowerCase().includes(q),
+    )
+  }, [customers, q])
 
   // add-customer state
   const [showAddCustomer, setShowAddCustomer] = useState(false)
@@ -198,6 +208,27 @@ export default function Ledger() {
         {deviceName ? (ur ? `یہ انٹریز ${deviceName} پر دکھائی جا رہی ہیں` : `Entries synced across devices · this phone: ${deviceName}`) : ''}
       </p>
 
+      {/* customer search */}
+      <div className="relative mb-3">
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder={ur ? 'تلاش' : 'Search'}
+          className="w-full rounded-xl border border-border bg-card px-3 py-2.5 pr-10 text-sm [&::-webkit-search-cancel-button]:appearance-none"
+        />
+        {query !== '' && (
+          <button
+            type="button"
+            onClick={() => setQuery('')}
+            aria-label={ur ? 'تلاش صاف کریں' : 'Clear search'}
+            className="absolute inset-y-0 right-2 my-auto w-7 h-7 rounded-full grid place-items-center text-lg leading-none text-muted-foreground hover:bg-muted cursor-pointer"
+          >
+            ×
+          </button>
+        )}
+      </div>
+
       {/* sub tabs */}
       <div className="grid grid-cols-2 gap-2 mb-4">
         {(['customers', 'items'] as const).map((k) => (
@@ -242,7 +273,7 @@ export default function Ledger() {
           )}
 
           <ul className="space-y-2">
-            {customers.map((c) => {
+            {filteredCustomers.map((c) => {
               const bal = balanceOf(c)
               const open = openEntries === c.id
               return (
@@ -291,9 +322,11 @@ export default function Ledger() {
                 </li>
               )
             })}
-            {customers.length === 0 && (
+            {filteredCustomers.length === 0 && (
               <li className="text-center text-muted-foreground text-sm py-10 card-ios">
-                {ur ? 'ابھی کوئی گاہک نہیں — رابطے سے شامل کریں یا ادھار بل بنائیں۔' : 'No customers yet — add from contacts or create a credit receipt.'}
+                {q
+                  ? (ur ? 'کوئی نتیجہ نہیں' : 'No results')
+                  : (ur ? 'ابھی کوئی گاہک نہیں — رابطے سے شامل کریں یا ادھار بل بنائیں۔' : 'No customers yet — add from contacts or create a credit receipt.')}
               </li>
             )}
           </ul>

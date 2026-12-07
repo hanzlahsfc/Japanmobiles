@@ -44,7 +44,7 @@ interface State {
   setQty: (key: string, qty: number) => void
   removeLine: (key: string) => void
   clearCart: () => void
-  checkout: (payMethod: Bill['payMethod'], discountType: Bill['discountType'], discountValue: number, customer?: string, invoice?: Bill['invoice'], draft?: CartLine[], customerRef?: { id: string; phone?: string }, options?: { postLedger?: boolean }) => Bill
+  checkout: (payMethod: Bill['payMethod'], discountType: Bill['discountType'], discountValue: number, customer?: string, invoice?: Bill['invoice'], draft?: CartLine[], customerRef?: { id: string; phone?: string }, options?: { postLedger?: boolean; billNo?: number }) => Bill
   addLedgerEntry: (input: { customerId: string; customerName: string; phone?: string; kind: 'credit' | 'payment'; amount: number; note?: string }) => void
   ensureCustomer: (name: string, phone?: string) => { id: string; name: string; phone?: string }
   addPurchaseRecord: (input: Omit<PurchaseRecord, 'deviceId' | 'deviceName' | 'at'>) => void
@@ -277,10 +277,15 @@ export const useStore = create<State>()(
         const lines = draft ?? s.cart
         const { subtotal, discountValue, discountAmount, total } = invoiceTotals(lines, discountType, rawDiscountValue)
         const at = new Date().toISOString()
+        // An explicit invoice number (when >= 1) wins; otherwise continue the auto sequence.
+        const requestedNo = options?.billNo
+        const billNo = requestedNo !== undefined && Number.isFinite(requestedNo) && requestedNo >= 1
+          ? Math.floor(requestedNo)
+          : Math.max(1, Math.floor(safeNum(s.billSeq, 1)))
 
         const bill: Bill = {
           id: uid(),
-          no: Math.max(1, Math.floor(safeNum(s.billSeq, 1))),
+          no: billNo,
           date: at,
           invoice,
           customerId: customerRef?.id,
@@ -317,7 +322,17 @@ export const useStore = create<State>()(
             billNo: bill.no,
           }, at), owed, trimmedCustomer || 'Customer', at)
         }
-        set({ bills: ledgerRow ? [bill, ledgerRow, ...s.bills] : [bill, ...s.bills], billSeq: bill.no + 1, cart: draft ? s.cart : [] })
+        // Continue auto numbering from the highest invoice number in use, including
+        // one the user typed manually (e.g. next was 10, saved 100 → next is 101).
+        const highestNo = s.bills.reduce(
+          (max, b) => (isRecordBill(b) ? max : Math.max(max, Number(b.no) || 0)),
+          bill.no,
+        )
+        set({
+          bills: ledgerRow ? [bill, ledgerRow, ...s.bills] : [bill, ...s.bills],
+          billSeq: Math.floor(highestNo) + 1,
+          cart: draft ? s.cart : [],
+        })
         return bill
       },
 
