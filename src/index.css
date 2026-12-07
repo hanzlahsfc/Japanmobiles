@@ -22,6 +22,7 @@
   --color-border: #e3e6e8;
   --color-border-strong: #d7dbdf;
   --color-destructive: #e11d48;
+  --color-positive: #15803d;
   --color-ring: #d4f56b;
   --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Naskh Arabic", sans-serif;
 }
@@ -135,10 +136,9 @@ button:disabled { opacity: 0.45; }
     display: block;
     background: white;
   }
-  #label-print img { display: block; break-inside: avoid; break-after: page; }
+  /* Shop label printer is 50 mm × 30 mm (400 × 240 dots at 8 dots/mm). */
+  #label-print img { display: block; width: 50mm; height: 30mm; break-inside: avoid; break-after: page; }
   #label-print img:last-child { break-after: auto; }
-  #label-print img.small { width: 38mm; height: 25mm; }
-  #label-print img.medium { width: 50mm; height: 30mm; }
 }
 @media screen {
   #label-print { display: none; }

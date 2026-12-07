@@ -111,6 +111,9 @@ export function withSettingsDefaults(saved?: Partial<Settings> | null): Settings
       ;(out as unknown as Record<string, unknown>)[k] = v
     }
   }
+  // The shop printer uses 50 × 30 mm labels. Migrate installs still saved on
+  // the old 38 × 25 mm ("small") size when they load.
+  if (out.labelSize === 'small') out.labelSize = 'medium'
   return out
 }
 

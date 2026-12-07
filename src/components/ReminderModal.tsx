@@ -70,15 +70,17 @@ export default function ReminderModal({
     setTimeout(() => URL.revokeObjectURL(link.href), 60000)
   }
 
+  const dateStr = [today.getDate(), today.getMonth() + 1, today.getFullYear()].join('/')
+  const bankLine = [settings.bankName, settings.bankIban].filter(Boolean).join(' ')
   const reminderText = [
-    balance > 0 ? 'A Friendly Reminder' : 'Account Statement',
-    balance > 0 ? 'Please send Your Payment Today' : balance < 0 ? 'You have credit with us' : 'Your account is clear',
+    'Friendly reminder',
     `Customer: ${customerName}`,
     `${balanceLabel(balance)}: ${balance < 0 ? '− ' : ''}Rs ${Math.abs(balance).toLocaleString('en-PK', { maximumFractionDigits: 2 })}`,
-    `Date: ${today.toLocaleDateString('en-GB')}`,
-    `Sent By ${settings.shopName || 'Japan Mobiles & Accessories'}`,
-    settings.bankIban ? `Bank Account: ${[settings.bankName, settings.bankIban].filter(Boolean).join(' ')}` : '',
+    `Date: ${dateStr}`,
+    `Send by: ${dateStr}`,
+    bankLine ? `Bank Account: ${bankLine}` : '',
     settings.bankTitle ? `Account Title: ${settings.bankTitle}` : '',
+    'Please send your payment today. Thanks.',
   ].filter(Boolean).join('\n')
 
   return createPortal(

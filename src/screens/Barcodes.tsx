@@ -20,7 +20,14 @@ export default function Barcodes({ original }: { original?: BarcodeLogEntry }) {
   const [warrantyEnd, setWarrantyEnd] = useState(original?.warrantyEnd ?? '')
   const [letterCode, setLetterCode] = useState(original?.letterCode ?? '')
   const labelSettings = { ...settings, ...original?.labelSettings }
-  const [warranty, setWarranty] = useState(() => tagElement(labelSettings.tagTemplate ?? {}, 'warranty').text)
+  // Old labels stored their warranty text in the template; turn the toggle on
+  // when editing any record that already had warranty text or an end date.
+  const savedWarranty = tagElement(labelSettings.tagTemplate ?? {}, 'warranty').text.trim()
+  const [warrantyPeriod, setWarrantyPeriod] = useState(() => {
+    const period = [(original?.warranty ?? '').trim(), savedWarranty].find(t => t && t.toLowerCase() !== 'warranty')
+    return period ?? ''
+  })
+  const [warrantyOn, setWarrantyOn] = useState(() => !!original?.warrantyEnd || !!savedWarranty || !!(original?.warranty ?? '').trim())
   const [label, setLabel] = useState<{ canvas: HTMLCanvasElement; image: string; product: TagProduct } | null>(() => {
     if (!original) return null
     try {
@@ -34,14 +41,16 @@ export default function Barcodes({ original }: { original?: BarcodeLogEntry }) {
   const field = 'mt-1 w-full rounded-xl border border-border bg-card px-3 py-2'
   const generate = (event: FormEvent) => {
     event.preventDefault()
-    const product = { name: name.trim(), price: Number(price), barcode: barcode.trim() || randomBarcode(), letterCode: letterCode.trim() || undefined, warrantyEnd: warrantyEnd || undefined }
+    const product = { name: name.trim(), price: Number(price), barcode: barcode.trim() || randomBarcode(), letterCode: letterCode.trim() || undefined, warranty: warrantyOn ? (warrantyPeriod.trim() || 'Warranty') : '', warrantyEnd: warrantyOn && warrantyEnd ? warrantyEnd : undefined }
     if (!product.name) return
     try {
       const template = labelSettings.tagTemplate
       const snapshot = {
-        labelSize: labelSettings.labelSize,
+        labelSize: settings.labelSize,
         labelShowPrice: labelSettings.labelShowPrice,
-        tagTemplate: { ...template, warranty: { ...template?.warranty, text: warranty.trim() } },
+        // Toggle on → optional period (or plain "Warranty") + optional end date;
+        // toggle off → no text/date.
+        tagTemplate: { ...template, warranty: { ...template?.warranty, text: warrantyOn ? (warrantyPeriod.trim() || 'Warranty') : '' } },
       }
       const canvas = renderTag(product, { ...settings, ...snapshot })
       const image = canvas.toDataURL()
@@ -84,12 +93,29 @@ export default function Barcodes({ original }: { original?: BarcodeLogEntry }) {
       <label>{ur ? 'بارکوڈ کے نیچے حروف' : 'Letters under barcode'}
         <input className={field} dir="auto" value={letterCode} placeholder="UCFF ( ZHFF )" onChange={e => setLetterCode(e.target.value)} />
       </label>
-      <label>{ur ? 'وارنٹی' : 'Warranty'}
-        <input className={field} value={warranty} placeholder={ur ? 'بغیر وارنٹی کے لیے خالی چھوڑیں' : 'Leave blank for no warranty'} onChange={e => setWarranty(e.target.value)} />
+      <label className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card px-3 py-2.5 font-semibold cursor-pointer">
+        <span>{t('warranty')}</span>
+        <input
+          type="checkbox"
+          checked={warrantyOn}
+          onChange={e => {
+            const on = e.target.checked
+            setWarrantyOn(on)
+            if (!on) { setWarrantyPeriod(''); setWarrantyEnd('') }
+          }}
+          className="w-5 h-5 accent-primary"
+        />
       </label>
-      <label>{ur ? 'وارنٹی ختم' : 'Warranty until'}
-        <input className={field} type="date" value={warrantyEnd} onChange={e => setWarrantyEnd(e.target.value)} />
-      </label>
+      {warrantyOn && (
+        <>
+          <label>{ur ? 'وارنٹی کی مدت (اختیاری)' : 'Warranty period (optional)'}
+            <input className={field} value={warrantyPeriod} placeholder="2 Months" onChange={e => setWarrantyPeriod(e.target.value)} />
+          </label>
+          <label>{t('warrantyUntil')} ({t('optional')})
+            <input className={field} type="date" value={warrantyEnd} onChange={e => setWarrantyEnd(e.target.value)} />
+          </label>
+        </>
+      )}
       <button className="rounded-xl bg-primary text-white py-3 font-bold">{t('generateBarcode')}</button>
     </form>
     {label && <div className="card-ios p-4 mt-4 grid gap-3">
@@ -97,6 +123,6 @@ export default function Barcodes({ original }: { original?: BarcodeLogEntry }) {
       <button className="bg-primary text-white rounded-xl py-3" disabled={printing} onClick={() => void print()}>{t('print')}</button>
     </div>}
     {message && <p role="alert">{message}</p>}
-    {label && createPortal(<div id="label-print"><style>{'@media print { @page { size: ' + (label.canvas.width === 304 ? '38mm 25mm' : '50mm 30mm') + '; margin: 0 } }'}</style><img className={label.canvas.width === 304 ? 'small' : 'medium'} src={label.image} alt="" /></div>, document.body)}
+    {label && createPortal(<div id="label-print"><style>{'@media print { @page { size: 50mm 30mm; margin: 0 } }'}</style><img src={label.image} alt="" /></div>, document.body)}
   </section>
 }

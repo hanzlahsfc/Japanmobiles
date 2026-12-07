@@ -21,6 +21,8 @@ const field = 'mt-1 w-full rounded-xl border border-border bg-card px-3 py-2 tex
 const btn = 'rounded-xl px-3 py-2 text-xs font-bold cursor-pointer'
 const btnPrimary = btn + ' bg-primary text-white'
 const btnGhost = btn + ' border border-border text-primary bg-card'
+const btnPayment = btn + ' border border-positive/40 text-positive bg-positive/5'
+const btnCredit = btn + ' border border-destructive/40 text-destructive bg-destructive/5'
 
 export default function Ledger() {
   const { t, lang } = useLang()
@@ -59,7 +61,8 @@ export default function Ledger() {
   const [pPrice, setPPrice] = useState('')
   const [pBarcode, setPBarcode] = useState('')
   const [pLetter, setPLetter] = useState('')
-  const [pWarranty, setPWarranty] = useState('')
+  const [pWarrantyOn, setPWarrantyOn] = useState(false)
+  const [pWPeriod, setPWPeriod] = useState('')
   const [pWEnd, setPWEnd] = useState('')
   const [pDealer, setPDealer] = useState('')
   const [pDate, setPDate] = useState(() => new Date().toISOString().slice(0, 10))
@@ -113,8 +116,8 @@ export default function Ledger() {
   const balanceOf = (c: CustomerInfo) => balanceFor(bills, c.id)
 
   const resetPurchase = () => {
-    setPName(''); setPPrice(''); setPBarcode(''); setPLetter(''); setPWarranty('')
-    setPWEnd(''); setPDealer(''); setPDate(new Date().toISOString().slice(0, 10))
+    setPName(''); setPPrice(''); setPBarcode(''); setPLetter(''); setPWarrantyOn(false)
+    setPWPeriod(''); setPWEnd(''); setPDealer(''); setPDate(new Date().toISOString().slice(0, 10))
     setPBuyPrice(''); setPQty('1'); setLabelPreview(null); setPMsg('')
   }
 
@@ -126,8 +129,10 @@ export default function Ledger() {
       price: Number(pPrice) || 0,
       barcode: pBarcode.trim() || randomBarcode(),
       letterCode: pLetter.trim() || undefined,
-      warranty: pWarranty.trim() || undefined,
-      warrantyEnd: pWEnd || undefined,
+      // Toggle on → optional period (or plain "Warranty") + optional end date;
+      // toggle off → no text/date.
+      warranty: pWarrantyOn ? (pWPeriod.trim() || 'Warranty') : '',
+      warrantyEnd: pWarrantyOn && pWEnd ? pWEnd : undefined,
       dealer: pDealer.trim() || undefined,
       purchaseDate: pDate || undefined,
       purchasePrice: pBuyPrice === '' ? undefined : Number(pBuyPrice),
@@ -142,7 +147,7 @@ export default function Ledger() {
     try {
       // Render first so a bad barcode doesn't save a record without a label.
       const canvas = renderTag(
-        { name: purchase.name, price: purchase.price, barcode: purchase.barcode, letterCode: purchase.letterCode, warrantyEnd: purchase.warrantyEnd },
+        { name: purchase.name, price: purchase.price, barcode: purchase.barcode, letterCode: purchase.letterCode, warranty: purchase.warranty, warrantyEnd: purchase.warrantyEnd },
         { ...settings, tagTemplate: { ...settings.tagTemplate, warranty: { ...settings.tagTemplate?.warranty, text: purchase.warranty ?? '' } } },
       )
       addPurchaseRecord(purchase)
@@ -180,7 +185,11 @@ export default function Ledger() {
   }
 
   const entryLabel = (kind: string, amount: number) =>
-    kind === 'credit' ? `+ ${fmt(amount, settings.currency)}` : kind === 'payment' ? `− ${fmt(amount, settings.currency)}` : '—'
+    kind === 'credit'
+      ? `${t('entryCredit')} · + ${fmt(amount, settings.currency)}`
+      : kind === 'payment'
+        ? `${t('entryPayment')} · − ${fmt(amount, settings.currency)}`
+        : '—'
 
   return (
     <section className="p-4 max-w-xl mx-auto">
@@ -245,14 +254,14 @@ export default function Ledger() {
                     <div className="flex-1 min-w-0">
                       <div className="font-bold text-sm truncate">{c.name}</div>
                       <div className="text-xs text-muted-foreground truncate">
-                        {c.phone || '—'} · <b className={bal > 0 ? 'text-destructive' : 'text-primary'}>{bal > 0 ? t('reminderDue') : bal < 0 ? t('reminderAdvance') : t('reminderClear')}{bal !== 0 ? `: ${fmt(Math.abs(bal), settings.currency)}` : ''}</b>
+                        {c.phone || '—'} · <b className={bal > 0 ? 'text-destructive' : bal < 0 ? 'text-positive' : 'text-muted-foreground'}>{bal > 0 ? t('reminderDue') : bal < 0 ? t('reminderAdvance') : t('reminderClear')}{bal !== 0 ? `: ${fmt(Math.abs(bal), settings.currency)}` : ''}</b>
                       </div>
                     </div>
                   </div>
                   <div className="mt-2 flex flex-wrap gap-2">
                     <button className={btnGhost} onClick={() => setReminderFor(c)}>{ur ? 'یاد دہانی' : 'Reminder'}</button>
-                    <button className={btnGhost} onClick={() => { setEntryFor(c); setEntryKind('credit') }}>{ur ? 'ادھار +' : 'Credit +'}</button>
-                    <button className={btnGhost} onClick={() => { setEntryFor(c); setEntryKind('payment') }}>{ur ? 'ادائیگی −' : 'Payment −'}</button>
+                    <button className={btnCredit} onClick={() => { setEntryFor(c); setEntryKind('credit') }}>{ur ? 'ادھار / کریڈٹ +' : 'Udhar / Credit given +'}</button>
+                    <button className={btnPayment} onClick={() => { setEntryFor(c); setEntryKind('payment') }}>{ur ? 'ادائیگی موصول −' : 'Payment received −'}</button>
                     <button className={btnGhost} onClick={() => setOpenEntries(open ? null : c.id)}>{open ? t('cancel') : t('history')}</button>
                   </div>
 
@@ -260,11 +269,11 @@ export default function Ledger() {
                     <div className="mt-3 border-t border-border pt-2 space-y-1.5">
                       {entriesFor(bills, c.id).map(({ bill, entry }) => (
                         <div key={bill.id} className="flex items-center gap-2 text-xs">
-                          <span className={`w-6 h-6 rounded-lg grid place-items-center font-bold shrink-0 ${entry.entryKind === 'credit' ? 'bg-destructive/10 text-destructive' : entry.entryKind === 'payment' ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground'}`}>
+                          <span className={`w-6 h-6 rounded-lg grid place-items-center font-bold shrink-0 ${entry.entryKind === 'credit' ? 'bg-destructive/10 text-destructive' : entry.entryKind === 'payment' ? 'bg-positive/10 text-positive' : 'bg-muted text-muted-foreground'}`}>
                             {entry.entryKind === 'credit' ? '+' : entry.entryKind === 'payment' ? '−' : '•'}
                           </span>
                           <div className="flex-1 min-w-0">
-                            <div className="font-semibold truncate">
+                            <div className={`font-semibold truncate ${entry.entryKind === 'credit' ? 'text-destructive' : entry.entryKind === 'payment' ? 'text-positive' : ''}`}>
                               {entry.entryKind === 'note' ? (ur ? 'گاہک شامل' : 'Customer added') : entryLabel(entry.entryKind, entry.amount)}
                               {entry.note && entry.entryKind !== 'note' ? ` · ${entry.note}` : ''}
                             </div>
@@ -292,8 +301,15 @@ export default function Ledger() {
           {/* manual give/take entry */}
           {entryFor && (
             <form onSubmit={saveEntry} className="card-ios p-4 mt-4 grid gap-3">
-              <div className="text-sm font-bold">
-                {entryFor.name} — {entryKind === 'credit' ? (ur ? 'ادھار (گاہک پر++)' : 'Credit (customer owes more)') : (ur ? 'ادائیگی (گاہک نے دیا--)' : 'Payment (customer paid)')}
+              <div>
+                <div className={`text-sm font-bold ${entryKind === 'credit' ? 'text-destructive' : 'text-positive'}`}>
+                  {entryFor.name} — {entryKind === 'credit' ? t('entryCredit') : t('entryPayment')}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {entryKind === 'credit'
+                    ? (ur ? 'گاہک پر بقایا بڑھے گا (+)' : 'Customer owes more (+)')
+                    : (ur ? 'بقایا کم ہوگا (−)' : 'Reduces the balance (−)')}
+                </p>
               </div>
               <input className={field} type="number" min="0.01" step="0.01" placeholder={settings.currency} value={entryAmount} onChange={(e) => setEntryAmount(e.target.value)} required />
               <input className={field} placeholder={ur ? 'نوٹ (اختیاری)' : 'Note (optional)'} value={entryNote} onChange={(e) => setEntryNote(e.target.value)} />
@@ -323,9 +339,27 @@ export default function Ledger() {
                   <input className={field} value={pBarcode} placeholder={ur ? 'خودکار' : 'Auto'} onChange={(e) => setPBarcode(e.target.value)} /></label>
               </div>
               <input className={field} placeholder={ur ? 'بارکوڈ کے نیچے حروف' : 'Letters under barcode'} value={pLetter} onChange={(e) => setPLetter(e.target.value)} />
-              <input className={field} placeholder={ur ? 'وارنٹی (اختیاری)' : 'Warranty (optional)'} value={pWarranty} onChange={(e) => setPWarranty(e.target.value)} />
-              <label className="text-xs font-medium">{ur ? 'وارنٹی ختم' : 'Warranty until'}
-                <input className={field} type="date" value={pWEnd} onChange={(e) => setPWEnd(e.target.value)} /></label>
+              <label className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card px-3 py-2.5 text-sm font-semibold cursor-pointer">
+                <span>{t('warranty')}</span>
+                <input
+                  type="checkbox"
+                  checked={pWarrantyOn}
+                  onChange={(e) => {
+                    const on = e.target.checked
+                    setPWarrantyOn(on)
+                    if (!on) { setPWPeriod(''); setPWEnd('') }
+                  }}
+                  className="w-5 h-5 accent-primary"
+                />
+              </label>
+              {pWarrantyOn && (
+                <>
+                  <label className="text-xs font-medium">{ur ? 'وارنٹی کی مدت (اختیاری)' : 'Warranty period (optional)'}
+                    <input className={field} value={pWPeriod} placeholder="2 Months" onChange={(e) => setPWPeriod(e.target.value)} /></label>
+                  <label className="text-xs font-medium">{t('warrantyUntil')} ({t('optional')})
+                    <input className={field} type="date" value={pWEnd} onChange={(e) => setPWEnd(e.target.value)} /></label>
+                </>
+              )}
               <div className="grid grid-cols-2 gap-3">
                 <label className="text-xs font-medium">{ur ? 'ڈیلر کا نام' : 'Dealer name'}
                   <input className={field} value={pDealer} onChange={(e) => setPDealer(e.target.value)} /></label>
@@ -365,7 +399,11 @@ export default function Ledger() {
                   {purchase.dealer && <div>{ur ? 'ڈیلر' : 'Dealer'}: {purchase.dealer}</div>}
                   {purchase.purchaseDate && <div>{ur ? 'خریداری' : 'Purchased'}: {purchase.purchaseDate}</div>}
                   {purchase.purchasePrice !== undefined && <div>{ur ? 'قیمت' : 'Cost'}: {fmt(purchase.purchasePrice, settings.currency)}{purchase.purchaseQty ? ` × ${purchase.purchaseQty}` : ''}</div>}
-                  {purchase.warranty && <div>{ur ? 'وارنٹی' : 'Warranty'}: {purchase.warranty}</div>}
+                  {purchase.warrantyEnd ? (
+                    <div>{t('warrantyUntil')}: {purchase.warrantyEnd.split('-').reverse().join('/')}</div>
+                  ) : purchase.warranty ? (
+                    <div>{purchase.warranty.trim().toLowerCase() === 'warranty' ? t('warranty') : `${t('warranty')}: ${purchase.warranty}`}</div>
+                  ) : null}
                   <div>{formatBillDate(purchase.at)} · {purchase.deviceName}</div>
                 </div>
               </li>
@@ -381,8 +419,8 @@ export default function Ledger() {
 
       {labelPreview && createPortal(
         <div id="label-print">
-          <style>{'@media print { @page { size: ' + (labelPreview.canvas.width === 304 ? '38mm 25mm' : '50mm 30mm') + '; margin: 0 } }'}</style>
-          <img className={labelPreview.canvas.width === 304 ? 'small' : 'medium'} src={labelPreview.image} alt="" />
+          <style>{'@media print { @page { size: 50mm 30mm; margin: 0 } }'}</style>
+          <img src={labelPreview.image} alt="" />
         </div>,
         document.body,
       )}

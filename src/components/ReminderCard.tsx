@@ -42,11 +42,7 @@ export default function ReminderCard({
       </div>
 
       <div className="px-5 py-5">
-        <div className="text-xl font-extrabold text-gray-900">{owes ? 'A Friendly Reminder' : 'Account Statement'}</div>
-        <div className="mt-1 text-sm font-semibold text-gray-600">
-          {owes ? 'Please send Your Payment Today' : advance ? 'You have credit with us' : 'Your account is clear'}
-        </div>
-        <div className="mt-0.5 text-xs text-gray-400">Thanks</div>
+        <div className="text-xl font-extrabold text-gray-900">Friendly reminder</div>
 
         <div className="mt-4 rounded-xl bg-teal-50 border border-teal-100 px-4 py-3">
           <div className="text-xs font-bold text-teal-700 uppercase tracking-wide">Customer</div>
@@ -62,15 +58,13 @@ export default function ReminderCard({
 
         <div className="mt-4 text-xs text-gray-500 space-y-1">
           <div>Date: {dateStr}</div>
-          <div>Sent By {shop}</div>
+          <div>Send by: {dateStr}</div>
           {bankLine && <div>Bank Account: {bankLine}</div>}
           {settings.bankTitle && <div>Account Title: {settings.bankTitle}</div>}
         </div>
-      </div>
 
-      <div className="px-5 pb-4">
-        <div className="border-t border-dashed border-gray-200 pt-3 text-[10px] text-gray-400">
-          {settings.footer || 'Thank you!'}
+        <div className="mt-5 border-t border-dashed border-gray-200 pt-3 text-sm font-semibold text-gray-800">
+          Please send your payment today. Thanks.
         </div>
       </div>
     </div>
