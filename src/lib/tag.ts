@@ -45,13 +45,12 @@ export function renderTag(p: TagProduct, settings: Settings, now = new Date()) {
   ctx.fillStyle = 'black'
   for (const key of Object.keys(tagDefaults) as TagKey[]) {
     const el = tagElement(template, key)
-    if (key === 'date' && p.warrantyStart && p.warrantyEnd) {
+    if (key === 'date' && p.warrantyEnd) {
       const dateText = (value: string) => value.split('-').reverse().join('/')
       ctx.font = Math.round(12 * canvas.height / 240) + 'px sans-serif'
       const x = canvas.width * el.x / 100
       const width = 2 * Math.min(x, canvas.width - x) - 4
-      ctx.fillText('From ' + dateText(p.warrantyStart), x, canvas.height * 0.84, width)
-      ctx.fillText('To ' + dateText(p.warrantyEnd), x, canvas.height * 0.95, width)
+      ctx.fillText('To ' + dateText(p.warrantyEnd), x, canvas.height * el.y / 100, width)
       continue
     }
     const x = Math.round(el.x / 100 * canvas.width)
