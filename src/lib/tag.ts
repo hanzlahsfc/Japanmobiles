@@ -75,10 +75,23 @@ export function renderTag(p: TagProduct, settings: Settings, now = new Date()) {
   const margin = 10
   const contentWidth = width - margin * 2
 
+  // The thermal printer clips the top of the title. Draw it from a fixed top
+  // edge instead of the stored 9% centre, and give it a line box of at least
+  // 1.1em so ascenders have breathing room.
+  const title = tagElement(template, 'title')
+  const titleSize = Math.max(1, Math.round(title.size * height / 240))
+  const titleLineHeight = Math.max(titleSize * 1.1, titleSize)
+  const titleTop = 14
+
   // The product name lives between the subtitle and a fixed price line.
   const subtitle = tagElement(template, 'subtitle')
   const subtitleSize = Math.max(1, Math.round(subtitle.size * height / 240))
-  const subtitleY = Math.round(subtitle.y / 100 * height)
+  // Keep the subtitle clear of the title's 1.1em line box without moving any
+  // of the rows below it.
+  const subtitleY = Math.max(
+    Math.round(subtitle.y / 100 * height),
+    Math.ceil(titleTop + titleLineHeight + subtitleSize / 2),
+  )
   const nameTop = subtitleY + subtitleSize / 2 + 3
 
   const product = tagElement(template, 'product')
@@ -160,13 +173,12 @@ export function renderTag(p: TagProduct, settings: Settings, now = new Date()) {
       ctx.font = '700 ' + size + 'px sans-serif'
       const maxTextWidth = Math.max(1, Math.min(Math.round(contentWidth * 0.55), rightEdge - left - gap))
       const labelWidth = Math.min(ctx.measureText(label).width, maxTextWidth)
-      // Sit just below the barcode caption with a small 8–12 px gap, not pinned
-      // to the bottom edge of the label.
+      // Pin the write-in row to its previous absolute position (207 px on the
+      // 400×240 label) so barcode/caption changes cannot drag it up or down.
       const bottomSafe = height - 4
-      const captionBottom = captionY + captionSize / 2
-      const verticalGap = Math.max(8, Math.min(12, Math.round(size * 0.5)))
+      const warrantyLineY = Math.round(height * 0.8625)
       const maxY = Math.floor(bottomSafe - size / 2)
-      const lineY = Math.min(Math.round(captionBottom + verticalGap + size / 2), maxY)
+      const lineY = Math.min(warrantyLineY, maxY)
       ctx.textAlign = 'left'
       ctx.fillStyle = '#111'
       ctx.font = '700 ' + size + 'px sans-serif'
@@ -232,6 +244,15 @@ export function renderTag(p: TagProduct, settings: Settings, now = new Date()) {
         : key === 'caption'
           ? '900 ' + size + 'px sans-serif'
           : size + 'px sans-serif'
+    if (key === 'title') {
+      // fillText has no CSS line-height, so top-align the title from a fixed
+      // 14 px (1.75 mm) edge and restore the baseline for the other elements.
+      const previousBaseline: CanvasTextBaseline = ctx.textBaseline
+      ctx.textBaseline = 'top'
+      ctx.fillText(text, x, titleTop, available)
+      ctx.textBaseline = previousBaseline
+      continue
+    }
     ctx.fillText(text, x, key === 'caption' ? captionY : Math.round(el.y / 100 * height), available)
   }
   return canvas
