@@ -47,7 +47,7 @@ export default function Invoice({ bill, settings }: { bill: Bill; settings: Sett
         {settings.reminderPhones.split(/[,;\n]+/).map((p) => p.trim()).filter(Boolean).map((p, i) => <div key={i}>{p}</div>)}
       </div>
     )}
-    <div className="invoice-pair"><span>{label('Prepared By','تیار کنندہ')}: Japan Mobiles</span><span>{label('Modified By','ترمیم کنندہ')}:</span></div>
+    <div className="invoice-pair"><span>{label('Prepared By','تیار کنندہ')}: Japan Mobiles</span></div>
     <footer>
       {settings.footer || label('THANK YOU','شکریہ')}
       <small className="invoice-credit" lang="en" dir="ltr">Designed by cemzlah.com</small>
