@@ -35,10 +35,10 @@ export default function ReminderCard({
         {settings.receiptShowLogo && settings.shopLogo && (
           <img src={settings.shopLogo} alt="" className="mx-auto mb-2 max-h-12 object-contain" />
         )}
-        <div className="font-extrabold text-lg tracking-tight">
+        <div className="font-extrabold text-xl tracking-tight">
           {japanHeading ? 'Japan' : shop}
         </div>
-        {japanHeading && <div className="text-xs text-teal-100">Mobiles &amp; Accessories</div>}
+        {japanHeading && <div className="text-sm text-teal-100">Mobiles &amp; Accessories</div>}
       </div>
 
       <div className="px-5 py-5">

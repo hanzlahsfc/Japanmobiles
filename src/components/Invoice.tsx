@@ -22,8 +22,8 @@ export default function Invoice({ bill, settings }: { bill: Bill; settings: Sett
     <div className="invoice-pair"><span>{label('Inv Date', 'تاریخ')}: {new Date(bill.date).toLocaleDateString('en-GB')}</span><b>{label('Inv #', 'انوائس نمبر')} {bill.no}</b></div>
     <div>{label('Customer', 'گاہک')}: {bill.customer}</div>
     <div>{label('Courier', 'کوریئر')}: {details?.courier}</div>
-    <table><thead><tr>{[label('Code','کوڈ'), label('Description','تفصیل'), label('Qty','تعداد'), label('Price','فی قیمت'), label('Amount','رقم')].map(v => <th key={v}>{v}</th>)}</tr></thead>
-      <tbody>{bill.items.map((item, i) => <tr key={i}><td>{item.code}</td><td>{item.name}</td><td>{num(item.qty)}{item.unit !== 'piece' && ' ' + unitLabel(item.unit, settings.language)}</td><td>{num(item.price)}</td><td>{num(item.amount)}</td></tr>)}</tbody>
+    <table><thead><tr>{[label('#','#'), label('Item Details','تفصیل'), label('Qty','تعداد'), label('Price','قیمت'), label('Dis.','رعایت'), label('Amount','رقم')].map(v => <th key={v}>{v}</th>)}</tr></thead>
+      <tbody>{bill.items.map((item, i) => <tr key={i}><td>{i + 1}</td><td>{item.name}</td><td>{num(item.qty)}{item.unit !== 'piece' && ' ' + unitLabel(item.unit, settings.language)}</td><td>{num(item.price)}</td><td>0</td><td>{num(item.amount)}</td></tr>)}</tbody>
     </table>
     <div className="invoice-summary"><div>{label('Total Quantity','کل تعداد')}<br/><b>{num(bill.items.reduce((sum, item) => sum + item.qty, 0))}</b></div>
       <dl>{[
@@ -39,11 +39,11 @@ export default function Invoice({ bill, settings }: { bill: Bill; settings: Sett
     <p>{label('Remarks','ریمارکس')}: {details?.remarks}</p>
     {settings.reminderPhones && (
       <div className="invoice-reminder">
-        <span className="reminder-title">{label('Payment Reminder', 'ادائیگی کی یاد دہانی')}:</span>
+        <span className="reminder-title">{label('Contact number', 'رابطہ نمبر')}:</span>
         {settings.reminderPhones.split(/[,;\n]+/).map((p) => p.trim()).filter(Boolean).map((p, i) => <div key={i}>{p}</div>)}
       </div>
     )}
-    <div className="invoice-pair"><span>{label('Prepared By','تیار کنندہ')}: {details?.preparedBy}</span><span>{label('Modified By','ترمیم کنندہ')}:</span></div>
+    <div className="invoice-pair"><span>{label('Prepared By','تیار کنندہ')}: Japan Mobiles</span><span>{label('Modified By','ترمیم کنندہ')}:</span></div>
     <footer>
       {settings.footer || label('THANK YOU','شکریہ')}
       <small className="invoice-credit" lang="en" dir="ltr">Designed by cemzlah.com</small>
