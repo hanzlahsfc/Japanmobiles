@@ -47,7 +47,7 @@ export default function ReminderCard({
       </div>
 
       <div className="px-5 py-5">
-        <div className="text-xl font-extrabold text-gray-900">Friendly reminder</div>
+        <div className="text-xl font-extrabold text-gray-900">Friendly Reminder</div>
 
         <div className="mt-4 rounded-xl bg-teal-50 border border-teal-100 px-4 py-3">
           <div className="text-xs font-bold text-teal-700 tracking-wide">{salutation}</div>
@@ -55,7 +55,7 @@ export default function ReminderCard({
         </div>
 
         <div className="mt-3">
-          <div className="text-xs font-bold text-gray-500 uppercase tracking-wide">{balanceLabel(balance)}</div>
+          <div className="text-xs font-bold text-gray-500 uppercase tracking-wide">{owes ? 'Pending payment' : balanceLabel(balance)}</div>
           <div className="text-3xl font-extrabold" style={{ color: owes ? '#b91c1c' : advance ? '#0f766e' : '#111827' }}>
             {advance ? '− ' : ''}Rs {num(Math.abs(balance))}
           </div>
@@ -63,7 +63,7 @@ export default function ReminderCard({
 
         <div className="mt-4 text-xs text-gray-500 space-y-1">
           <div>Date: {dateStr}</div>
-          <div>Send by: {dateStr}</div>
+          <div>Send by: {shop}</div>
           {bankLine && <div>Bank Account: {bankLine}</div>}
           {settings.bankTitle && <div>Account Title: {settings.bankTitle}</div>}
         </div>

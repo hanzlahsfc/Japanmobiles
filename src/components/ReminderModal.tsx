@@ -75,13 +75,14 @@ export default function ReminderModal({
   }
 
   const dateStr = [today.getDate(), today.getMonth() + 1, today.getFullYear()].join('/')
+  const shop = settings.shopName && settings.shopName !== 'My Shop' ? settings.shopName : 'Japan Mobiles & Accessories'
   const bankLine = [settings.bankName, settings.bankIban].filter(Boolean).join(' ')
   const reminderText = [
-    'Friendly reminder',
+    'Friendly Reminder',
     `${salutation}: ${customerName}`,
-    `${balanceLabel(balance)}: ${balance < 0 ? '− ' : ''}Rs ${Math.abs(balance).toLocaleString('en-PK', { maximumFractionDigits: 2 })}`,
+    `${balance > 0 ? 'Pending payment' : balanceLabel(balance)}: ${balance < 0 ? '− ' : ''}Rs ${Math.abs(balance).toLocaleString('en-PK', { maximumFractionDigits: 2 })}`,
     `Date: ${dateStr}`,
-    `Send by: ${dateStr}`,
+    `Send by: ${shop}`,
     bankLine ? `Bank Account: ${bankLine}` : '',
     settings.bankTitle ? `Account Title: ${settings.bankTitle}` : '',
     'Please send your payment today. Thanks.',
