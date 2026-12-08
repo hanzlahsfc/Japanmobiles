@@ -136,19 +136,39 @@ export function renderTag(p: TagProduct, settings: Settings, now = new Date()) {
     if (second) ctx.fillText(second, width / 2, firstY + lineHeight, contentWidth)
   }
 
+  // Warranty is a write-in blank. Old records may hold a period text, an end
+  // date, or the toggle marker in the saved template — any of them means ON.
+  const warrantyOn = !!(p.warranty?.trim() || p.warrantyEnd?.trim() || (template.warranty?.text ?? '').trim())
+
   for (const key of Object.keys(tagDefaults) as TagKey[]) {
     const el = tagElement(template, key)
     const x = Math.round(el.x / 100 * width)
     const available = 2 * Math.min(x, width - x) - 4
     const size = Math.max(1, Math.round(el.size * height / 240))
     if (key === 'warranty') {
-      // Warranty is a write-in blank: print a short, centred underline only
-      // when a warranty is actually attached. Never print a date or text.
-      if (!p.warranty?.trim() && !p.warrantyEnd?.trim()) continue
-      const underlineWidth = Math.round(width * 0.3)
-      const left = Math.round((width - underlineWidth) / 2)
+      // One centred line: bold "Warranty:" followed by a blank pen underline.
+      // Never print the stored period text or a date.
+      if (!warrantyOn) continue
+      const label = 'Warranty:'
+      const gap = Math.round(size * 0.3)
+      const underlineWidth = Math.round(width * 0.22)
+      ctx.font = '700 ' + size + 'px sans-serif'
+      const labelWidth = ctx.measureText(label).width
+      const totalWidth = labelWidth + gap + underlineWidth
+      const left = (width - totalWidth) / 2
+      // Keep it below the barcode caption and inside the 240 px canvas.
+      const captionBottom = captionY + captionSize / 2
+      const preferredY = Math.round(el.y / 100 * height)
+      const minY = Math.ceil(captionBottom + size / 2 + 2)
+      const maxY = Math.floor(height - size / 2 - 2)
+      const lineY = Math.max(minY, Math.min(preferredY, maxY))
+      ctx.textAlign = 'left'
       ctx.fillStyle = '#111'
-      ctx.fillRect(left, Math.round(el.y / 100 * height), underlineWidth, Math.max(1, Math.round(size / 8)))
+      ctx.font = '700 ' + size + 'px sans-serif'
+      ctx.fillText(label, left, lineY)
+      const underlineX = Math.round(left + labelWidth + gap)
+      const underlineY = Math.round(lineY + size * 0.4)
+      ctx.fillRect(underlineX, underlineY, underlineWidth, Math.max(1, Math.round(size / 8)))
       continue
     }
     if (key === 'product') {
