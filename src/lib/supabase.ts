@@ -16,6 +16,106 @@ export function setShopIdSource(fn: () => string) {
   shopIdGetter = fn
 }
 
+// ── Resilient fetch ──────────────────────────────────────────────────────────
+// Mobile data and weak wifi drop requests constantly. A hung request is worse
+// than a failed one: without a timeout the sync promise never settles. Every
+// request gets a 20s per-attempt timeout, then a few jittered retries for
+// transient network failures and retryable HTTP statuses. App writes are
+// id-keyed upserts/deletes, so replaying them is safe.
+const REQUEST_TIMEOUT_MS = 20_000
+const RETRY_DELAYS_MS = [600, 1800, 4500]
+const RETRYABLE_STATUSES = new Set([408, 429, 502, 503, 504])
+
+function abortError() {
+  const err = new Error('The operation was aborted.')
+  err.name = 'AbortError'
+  return err
+}
+
+function timeoutError() {
+  const err = new Error('Request timed out')
+  err.name = 'TimeoutError'
+  return err
+}
+
+function isRetryableNetworkError(err: unknown): boolean {
+  if (!(err instanceof Error)) return false
+  if (err.name === 'AbortError') return true
+  const msg = err.message.toLowerCase()
+  return msg.includes('failed to fetch') || msg.includes('load failed') || msg.includes('networkerror')
+}
+
+function jitter(ms: number): number {
+  // ±20% so retries from many devices don't hit the server in lockstep.
+  return Math.round(ms * (0.8 + Math.random() * 0.4))
+}
+
+function sleep(ms: number, signal?: AbortSignal | null): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(abortError())
+      return
+    }
+    const onAbort = () => {
+      clearTimeout(timer)
+      reject(abortError())
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort)
+      resolve()
+    }, ms)
+    signal?.addEventListener('abort', onAbort, { once: true })
+  })
+}
+
+const resilientFetch: typeof fetch = async (input, init) => {
+  const callerSignal = init?.signal ?? (input instanceof Request ? input.signal : undefined)
+
+  for (let attempt = 0; ; attempt++) {
+    // Offline: fail immediately instead of burning retries on a dead radio.
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      throw new TypeError('Failed to fetch')
+    }
+    if (callerSignal?.aborted) throw abortError()
+
+    const controller = new AbortController()
+    const onAbort = () => controller.abort()
+    callerSignal?.addEventListener('abort', onAbort, { once: true })
+    let timedOut = false
+    const timeout = setTimeout(() => {
+      timedOut = true
+      controller.abort()
+    }, REQUEST_TIMEOUT_MS)
+
+    let response: Response | undefined
+    let failure: unknown
+    try {
+      response = await fetch(input, { ...init, signal: controller.signal })
+    } catch (err) {
+      failure = err
+    } finally {
+      clearTimeout(timeout)
+      callerSignal?.removeEventListener('abort', onAbort)
+    }
+
+    // The caller cancelled: never retry their request.
+    if (callerSignal?.aborted) throw abortError()
+
+    if (response) {
+      if (!RETRYABLE_STATUSES.has(response.status) || attempt >= RETRY_DELAYS_MS.length) {
+        return response
+      }
+    } else {
+      const retryable = timedOut || isRetryableNetworkError(failure)
+      if (!retryable || attempt >= RETRY_DELAYS_MS.length) {
+        throw timedOut ? timeoutError() : failure
+      }
+    }
+
+    await sleep(jitter(RETRY_DELAYS_MS[attempt]), callerSignal)
+  }
+}
+
 const shopFetch: typeof fetch = (input, init) => {
   const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined))
   // An explicit per-query header (e.g. switching shops) wins over the current shop.
@@ -23,7 +123,7 @@ const shopFetch: typeof fetch = (input, init) => {
     const id = shopIdGetter().trim()
     if (id) headers.set(SHOP_HEADER, id)
   }
-  return fetch(input, { ...init, headers })
+  return resilientFetch(input, { ...init, headers })
 }
 
 let client: SupabaseClient | null = null

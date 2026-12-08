@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { useStore } from './store'
 import { useLang } from './useLang'
-import { syncNow } from './lib/sync'
+import { OFFLINE_SYNC_MESSAGE, syncNow } from './lib/sync'
 import Barcodes from './screens/Barcodes'
 import Auth from './screens/Auth'
 import Ledger from './screens/Ledger'
@@ -49,6 +49,7 @@ export default function App() {
   const syncError = useStore((s) => s.syncError)
   const syncStatus = useStore((s) => s.syncStatus)
   const clearSyncError = useStore((s) => s.clearSyncError)
+  const offlineNotice = syncError === OFFLINE_SYNC_MESSAGE
 
   useEffect(() => { resumeSession() }, [resumeSession])
 
@@ -117,20 +118,28 @@ export default function App() {
       {/* ── Cloud sync error banner ── */}
       {syncError && (
         <div className="max-w-lg lg:max-w-6xl mx-auto px-4 pt-3">
-          <div className="rounded-2xl bg-destructive/10 border border-destructive/20 px-3.5 py-2.5 flex items-center gap-2 text-xs text-destructive font-medium">
+          <div className={`rounded-2xl px-3.5 py-2.5 flex items-center gap-2 text-xs font-medium ${
+            offlineNotice
+              ? 'bg-amber-500/10 border border-amber-500/25 text-amber-800'
+              : 'bg-destructive/10 border border-destructive/20 text-destructive'
+          }`}>
             <span className="flex-1">{syncError}</span>
             <button
               type="button"
               disabled={syncStatus === 'syncing'}
               onClick={() => void syncNow()}
-              className="px-2.5 py-1 rounded-lg bg-destructive text-white font-bold cursor-pointer shrink-0"
+              className={`px-2.5 py-1 rounded-lg text-white font-bold cursor-pointer shrink-0 ${
+                offlineNotice ? 'bg-amber-600' : 'bg-destructive'
+              }`}
             >
               {syncStatus === 'syncing' ? '…' : t('retry')}
             </button>
             <button
               type="button"
               onClick={clearSyncError}
-              className="px-2 py-1 rounded-lg text-destructive/80 hover:text-destructive font-bold cursor-pointer shrink-0"
+              className={`px-2 py-1 rounded-lg font-bold cursor-pointer shrink-0 ${
+                offlineNotice ? 'text-amber-700/80 hover:text-amber-900' : 'text-destructive/80 hover:text-destructive'
+              }`}
               aria-label={t('dismiss')}
             >
               ✕
