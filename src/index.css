@@ -44,6 +44,8 @@
 html {
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
+  /* Never let a wide child (reminder card, table, blob) pan the whole app. */
+  overflow-x: clip;
 }
 
 body {
@@ -51,6 +53,7 @@ body {
   color: var(--color-foreground);
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior-y: none;
+  overflow-x: clip;
 }
 
 ::selection {

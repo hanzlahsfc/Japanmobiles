@@ -92,7 +92,7 @@ export default function ReminderModal({
     >
       <div className="bg-card w-full max-w-md rounded-t-2xl sm:rounded-2xl p-5 animate-slide-up max-h-[92dvh] overflow-y-auto">
         {/* offscreen-ish but visible: show the actual card as preview */}
-        <div ref={cardRef} className="mx-auto w-fit">
+        <div ref={cardRef} className="mx-auto w-fit max-w-full">
           <ReminderCard customerName={customerName} balance={balance} date={today} settings={settings} />
         </div>
 

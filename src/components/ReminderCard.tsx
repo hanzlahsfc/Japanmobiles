@@ -25,7 +25,7 @@ export default function ReminderCard({
   return (
     <div
       dir="ltr"
-      className="w-[340px] rounded-2xl overflow-hidden text-center"
+      className="w-[340px] max-w-full rounded-2xl overflow-hidden text-center"
       style={{ background: '#ffffff', boxShadow: '0 8px 30px rgba(0,0,0,0.18)' }}
     >
       <div
@@ -36,7 +36,7 @@ export default function ReminderCard({
           <img src={settings.shopLogo} alt="" className="mx-auto mb-2 max-h-12 object-contain" />
         )}
         <div
-          className={japanHeading ? 'mb-1 text-[77px] leading-none' : 'text-2xl'}
+          className={japanHeading ? 'mb-2 text-[65px] leading-none' : 'text-2xl'}
           style={japanHeading ? { fontFamily: '"Oxford", Georgia, serif' } : undefined}
         >
           {japanHeading ? 'Japan' : shop}
