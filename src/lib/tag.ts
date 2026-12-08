@@ -9,7 +9,7 @@ export const tagDefaults = {
   product: { text: '{name} {price}', x: 50, y: 44, size: 17 },
   bars: { text: '{barcode}', x: 50, y: 61, size: 56 },
   caption: { text: '{barcode}', x: 50, y: 78, size: 15 },
-  warranty: { text: '', x: 50, y: 92, size: 13 },
+  warranty: { text: '', x: 50, y: 92, size: 20 },
 } satisfies Record<string, ElementStyle>
 export type TagKey = keyof typeof tagDefaults
 export type TagTemplate = Partial<Record<TagKey, Partial<ElementStyle>>> & { underline?: boolean; pricePrefix?: string; barcodeWidth?: number }
@@ -146,28 +146,31 @@ export function renderTag(p: TagProduct, settings: Settings, now = new Date()) {
     const available = 2 * Math.min(x, width - x) - 4
     const size = Math.max(1, Math.round(el.size * height / 240))
     if (key === 'warranty') {
-      // One centred line: bold "Warranty:" followed by a blank pen underline.
-      // Never print the stored period text or a date.
+      // One bottom-left line: readable write-in text followed by a long pen
+      // underline running most of the label width. OFF prints nothing.
       if (!warrantyOn) continue
-      const label = 'Warranty:'
+      const custom = (p.warranty ?? '').trim()
+      // Old records used "Warranty" / "Warranty:" as the toggle marker.
+      const label = !custom || /^warranty:?$/i.test(custom) ? 'Warranty:' : custom
+      const size = Math.max(20, Math.round(el.size * height / 240))
       const gap = Math.round(size * 0.3)
-      const underlineWidth = Math.round(width * 0.22)
       ctx.font = '700 ' + size + 'px sans-serif'
-      const labelWidth = ctx.measureText(label).width
-      const totalWidth = labelWidth + gap + underlineWidth
-      const left = (width - totalWidth) / 2
-      // Keep it below the barcode caption and inside the 240 px canvas.
+      const maxTextWidth = Math.round(contentWidth * 0.55)
+      const labelWidth = Math.min(ctx.measureText(label).width, maxTextWidth)
+      // Sit below the barcode caption with a small gap and stay in the canvas.
       const captionBottom = captionY + captionSize / 2
       const preferredY = Math.round(el.y / 100 * height)
       const minY = Math.ceil(captionBottom + size / 2 + 2)
       const maxY = Math.floor(height - size / 2 - 2)
       const lineY = Math.max(minY, Math.min(preferredY, maxY))
+      const left = margin
       ctx.textAlign = 'left'
       ctx.fillStyle = '#111'
       ctx.font = '700 ' + size + 'px sans-serif'
-      ctx.fillText(label, left, lineY)
+      ctx.fillText(label, left, lineY, maxTextWidth)
       const underlineX = Math.round(left + labelWidth + gap)
       const underlineY = Math.round(lineY + size * 0.4)
+      const underlineWidth = Math.max(1, Math.round(width - margin - underlineX))
       ctx.fillRect(underlineX, underlineY, underlineWidth, Math.max(1, Math.round(size / 8)))
       continue
     }

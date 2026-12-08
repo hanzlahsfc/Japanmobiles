@@ -27,6 +27,9 @@ type LabelState = { canvas: HTMLCanvasElement; image: string; product: TagProduc
 type LabelItem = BarcodeLogEntry | Product
 type SelectItem = { key: string; item: LabelItem }
 
+/** Old records stored "Warranty" / "Warranty:" only as the on/off marker. */
+const isWarrantyMarker = (value: string | undefined) => /^warranty:?$/i.test((value ?? '').trim())
+
 export default function Barcodes({ original }: { original?: BarcodeLogEntry }) {
   const { t, lang } = useLang()
   const settings = useStore(s => s.settings)
@@ -57,6 +60,10 @@ export default function Barcodes({ original }: { original?: BarcodeLogEntry }) {
   const [warrantyOn, setWarrantyOn] = useState(() =>
     !!original?.warrantyEnd?.trim() || !!savedWarranty || !!(original?.warranty ?? '').trim()
   )
+  const [customWarranty, setCustomWarranty] = useState(() => {
+    const saved = (original?.warranty ?? '').trim()
+    return isWarrantyMarker(saved) ? '' : saved
+  })
   const [label, setLabel] = useState<LabelState | null>(() => {
     if (!original) return null
     try {
@@ -71,21 +78,23 @@ export default function Barcodes({ original }: { original?: BarcodeLogEntry }) {
   const field = 'mt-1 w-full rounded-xl border border-border bg-card px-3 py-2'
   const buildSnapshot = (): LabelSettings => {
     const template = labelSettings.tagTemplate
+    const warrantyText = customWarranty.trim()
     return {
       labelSize: labelSettings.labelSize,
       labelShowPrice: labelSettings.labelShowPrice,
-      // The toggle is stored as a marker only; never persist a period or date.
-      tagTemplate: { ...template, warranty: { ...template?.warranty, text: warrantyOn ? 'Warranty' : '' } },
+      // Store the on marker when the custom field is blank; OFF clears it.
+      tagTemplate: { ...template, warranty: { ...template?.warranty, text: warrantyOn ? (warrantyText || 'Warranty') : '' } },
     }
   }
   const formProduct = (fallbackBarcode?: string) => {
     const code = barcode.trim() || fallbackBarcode || randomBarcode()
+    const warrantyText = customWarranty.trim()
     return {
       name: name.trim(),
       price: Number(price),
       barcode: code,
       letterCode: letterCode.trim() || undefined,
-      warranty: warrantyOn ? 'Warranty' : '',
+      warranty: warrantyOn ? (warrantyText || 'Warranty') : '',
       warrantyEnd: undefined,
     }
   }
@@ -111,6 +120,8 @@ export default function Barcodes({ original }: { original?: BarcodeLogEntry }) {
     setLetterCode(entry.letterCode ?? '')
     const saved = tagElement({ ...settings, ...entry.labelSettings }.tagTemplate ?? {}, 'warranty').text.trim()
     setWarrantyOn(!!entry.warrantyEnd?.trim() || !!saved || !!(entry.warranty ?? '').trim())
+    const entryWarranty = (entry.warranty ?? '').trim()
+    setCustomWarranty(isWarrantyMarker(entryWarranty) ? '' : entryWarranty)
     try {
       const canvas = renderTag(entry, { ...settings, ...entry.labelSettings }, entry.at ? new Date(entry.at) : new Date())
       setLabel({ canvas, image: canvas.toDataURL(), product: entry, labelSettings: entry.labelSettings })
@@ -144,6 +155,7 @@ export default function Barcodes({ original }: { original?: BarcodeLogEntry }) {
     setBarcode('')
     setLetterCode('')
     setWarrantyOn(false)
+    setCustomWarranty('')
     setLabel(null)
     setMessage('')
   }
@@ -513,6 +525,17 @@ export default function Barcodes({ original }: { original?: BarcodeLogEntry }) {
           className="w-5 h-5 accent-primary"
         />
       </label>
+      {warrantyOn && (
+        <label>{ur ? 'وارنٹی متن' : 'Warranty text'}
+          <input
+            className={field}
+            dir="auto"
+            value={customWarranty}
+            placeholder="Warranty:"
+            onChange={e => setCustomWarranty(e.target.value)}
+          />
+        </label>
+      )}
       <button className="rounded-xl bg-primary text-white py-3 font-bold">{t('generateBarcode')}</button>
     </form>
     {(label || selected) && <div className="card-ios p-4 mt-4 grid gap-3">

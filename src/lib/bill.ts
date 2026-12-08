@@ -109,7 +109,7 @@ export function billHtml(bill: Bill, s: Settings) {
   const logo = s.receiptShowLogo && s.shopLogo ? `<img src="${escapeHtml(s.shopLogo)}" style="display:block;margin:0 auto;max-width:120px;max-height:60px" alt=""/>` : ''
   return `<div dir="${lang === 'ur' ? 'rtl' : 'ltr'}" style="font-family:monospace">
     ${logo}
-    <div style="text-align:center;font-weight:bold;font-size:14px">${escapeHtml(s.shopName || 'Japan Mobiles')}</div>
+    <div style="text-align:center;font-weight:bold;font-size:17px">${escapeHtml(s.shopName || 'Japan Mobiles')}</div>
     ${s.phone ? `<div style="text-align:center">${escapeHtml(s.phone)}</div>` : ''}
     ${s.address ? `<div style="text-align:center">${escapeHtml(s.address)}</div>` : ''}
     <hr/>
