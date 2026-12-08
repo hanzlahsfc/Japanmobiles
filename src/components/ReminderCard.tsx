@@ -8,11 +8,13 @@ export default function ReminderCard({
   balance,
   date,
   settings,
+  salutation = 'Dear Brother',
 }: {
   customerName: string
   balance: number
   date: Date
   settings: Settings
+  salutation?: string
 }) {
   const shop = settings.shopName && settings.shopName !== 'My Shop' ? settings.shopName : 'Japan Mobiles & Accessories'
   const japanHeading = /^japan(?:\s*mobiles?(?:\s*&\s*accessories)?)?$/i.test(shop.trim())
@@ -48,7 +50,7 @@ export default function ReminderCard({
         <div className="text-xl font-extrabold text-gray-900">Friendly reminder</div>
 
         <div className="mt-4 rounded-xl bg-teal-50 border border-teal-100 px-4 py-3">
-          <div className="text-xs font-bold text-teal-700 uppercase tracking-wide">Customer</div>
+          <div className="text-xs font-bold text-teal-700 tracking-wide">{salutation}</div>
           <div className="text-lg font-extrabold text-gray-900">{customerName}</div>
         </div>
 

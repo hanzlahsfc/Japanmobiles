@@ -4,6 +4,9 @@ import type { Settings } from '../types'
 import ReminderCard from './ReminderCard'
 import { balanceLabel } from '../lib/records'
 
+const SALUTATIONS = ['Dear Brother', 'Dear Sister', 'Dear Uncle'] as const
+type Salutation = typeof SALUTATIONS[number]
+
 // Preview + share a payment-reminder card image (WhatsApp / save).
 export default function ReminderModal({
   customerName,
@@ -23,6 +26,7 @@ export default function ReminderModal({
   const [sharing, setSharing] = useState(false)
   const [manual, setManual] = useState(false)
   const [today] = useState(() => new Date())
+  const [salutation, setSalutation] = useState<Salutation>('Dear Brother')
 
   useEffect(() => {
     const node = cardRef.current
@@ -44,7 +48,7 @@ export default function ReminderModal({
     }
     void prepare()
     return () => { active = false }
-  }, [customerName, balance, settings])
+  }, [customerName, balance, settings, salutation])
 
   const share = async () => {
     if (file && navigator.share && navigator.canShare?.({ files: [file] })) {
@@ -74,7 +78,7 @@ export default function ReminderModal({
   const bankLine = [settings.bankName, settings.bankIban].filter(Boolean).join(' ')
   const reminderText = [
     'Friendly reminder',
-    `Customer: ${customerName}`,
+    `${salutation}: ${customerName}`,
     `${balanceLabel(balance)}: ${balance < 0 ? '− ' : ''}Rs ${Math.abs(balance).toLocaleString('en-PK', { maximumFractionDigits: 2 })}`,
     `Date: ${dateStr}`,
     `Send by: ${dateStr}`,
@@ -93,7 +97,28 @@ export default function ReminderModal({
       <div className="bg-card w-full max-w-md rounded-t-2xl sm:rounded-2xl p-5 animate-slide-up max-h-[92dvh] overflow-y-auto">
         {/* offscreen-ish but visible: show the actual card as preview */}
         <div ref={cardRef} className="mx-auto w-fit max-w-full">
-          <ReminderCard customerName={customerName} balance={balance} date={today} settings={settings} />
+          <ReminderCard customerName={customerName} balance={balance} date={today} settings={settings} salutation={salutation} />
+        </div>
+
+        <div className="mt-4">
+          <div className="mb-1.5 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+            {ur ? 'سلام' : 'Greeting'}
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            {SALUTATIONS.map((s) => (
+              <button
+                key={s}
+                type="button"
+                aria-pressed={salutation === s}
+                onClick={() => setSalutation(s)}
+                className={`rounded-xl border px-1 py-2 text-xs font-bold cursor-pointer ${
+                  salutation === s ? 'border-primary bg-primary/10 text-primary' : 'border-border text-muted-foreground'
+                }`}
+              >
+                {s}
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="grid gap-3 mt-4">
