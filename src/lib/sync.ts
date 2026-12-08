@@ -8,6 +8,52 @@ let applyingRemote = false
 let syncRunning = false
 let pendingFlushAfterRun = false
 let flushTimer: ReturnType<typeof setTimeout> | undefined
+let retryTimer: ReturnType<typeof setTimeout> | undefined
+let retryAttempt = 0
+let lastFailureWasNetwork = false
+
+// Friendly text for flaky connections. Also used by the UI to render network
+// problems with a calm amber style instead of a destructive red error.
+export const OFFLINE_SYNC_MESSAGE =
+  "You're offline or the connection is weak. Your data is safe on this device and will sync automatically."
+
+const RETRY_DELAYS_MS = [10_000, 30_000, 60_000, 120_000]
+
+export function isNetworkError(err: unknown): boolean {
+  if (!err) return false
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return true
+  const obj = err as { name?: string; message?: string }
+  const msg = obj?.message || (err instanceof Error ? err.message : String(err))
+  const lower = msg.toLowerCase()
+  if (obj?.name === 'AbortError' || obj?.name === 'TimeoutError') return true
+  return (
+    lower.includes('failed to fetch') ||
+    lower.includes('networkerror') ||
+    lower.includes('load failed') ||
+    lower.includes('abort') ||
+    lower.includes('timed out') ||
+    lower.includes('timeout')
+  )
+}
+
+function cancelNetworkRetry() {
+  if (retryTimer) {
+    clearTimeout(retryTimer)
+    retryTimer = undefined
+  }
+  retryAttempt = 0
+}
+
+function scheduleNetworkRetry() {
+  if (retryTimer) return // one timer at a time; don't stack retries
+  const delay = RETRY_DELAYS_MS[Math.min(retryAttempt, RETRY_DELAYS_MS.length - 1)]
+  retryAttempt += 1
+  retryTimer = setTimeout(() => {
+    retryTimer = undefined
+    if (useStore.getState().demoMode) return
+    void (hasPendingWork() ? flushPending() : syncNow())
+  }, delay)
+}
 
 // Accumulated dirty queues — ensures rapid updates within the debounce window
 // are never dropped and deleted records are propagated to Supabase.
@@ -113,8 +159,8 @@ function formatSupabaseError(err: unknown): string {
   const obj = err as { code?: string; message?: string; status?: number }
   const msg = obj.message || (err instanceof Error ? err.message : String(err))
   const lower = msg.toLowerCase()
-  if (lower.includes('failed to fetch') || lower.includes('networkerror') || lower.includes('load failed')) {
-    return 'Offline or cannot reach Supabase. Changes are saved locally and will sync when online.'
+  if (isNetworkError(err)) {
+    return OFFLINE_SYNC_MESSAGE
   }
   if (obj.code === '42501' || lower.includes('row-level security') || lower.includes('permission denied')) {
     return `Supabase permission denied (RLS): ${msg}`
@@ -228,6 +274,8 @@ export async function flushPending(): Promise<boolean> {
       if (res.error) throw res.error
     }
 
+    cancelNetworkRetry()
+    lastFailureWasNetwork = false
     useStore.getState().setSyncState({
       syncStatus: 'synced',
       syncError: null,
@@ -244,6 +292,9 @@ export async function flushPending(): Promise<boolean> {
 
     const message = formatSupabaseError(err)
     console.warn('hisabok sync push failed:', err)
+    lastFailureWasNetwork = isNetworkError(err)
+    if (lastFailureWasNetwork) scheduleNetworkRetry()
+    else cancelNetworkRetry()
     useStore.getState().setSyncState({ syncStatus: 'error', syncError: message })
     return false
   } finally {
@@ -440,6 +491,8 @@ export async function syncNow(): Promise<{ ok: boolean; error?: string }> {
     }
 
     clearPendingQueues()
+    cancelNetworkRetry()
+    lastFailureWasNetwork = false
     useStore.getState().setSyncState({
       syncStatus: 'synced',
       syncError: null,
@@ -449,6 +502,9 @@ export async function syncNow(): Promise<{ ok: boolean; error?: string }> {
   } catch (err) {
     const message = formatSupabaseError(err)
     console.warn('hisabok sync failed:', err)
+    lastFailureWasNetwork = isNetworkError(err)
+    if (lastFailureWasNetwork) scheduleNetworkRetry()
+    else cancelNetworkRetry()
     useStore.getState().setSyncState({ syncStatus: 'error', syncError: message })
     return { ok: false, error: message }
   } finally {
@@ -651,6 +707,17 @@ function startAfterHydration() {
       if (!useStore.getState().demoMode) {
         void (hasPendingWork() ? flushPending() : syncNow())
       }
+    })
+  }
+
+  // Mobile browsers freeze timers while backgrounded, so a scheduled retry may
+  // never fire. Re-check whenever the app comes back into view.
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'visible') return
+      if (useStore.getState().demoMode) return
+      if (!lastFailureWasNetwork && !hasPendingWork()) return
+      void (hasPendingWork() ? flushPending() : syncNow())
     })
   }
 

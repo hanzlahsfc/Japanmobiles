@@ -10,7 +10,7 @@ import { connectPrinter, disconnectPrinter, printLines, usbDeviceName, usbSuppor
 import { btDeviceName, btPrintLines, btSupported, connectBtPrinter, disconnectBtPrinter, onBtDisconnect } from '../lib/blepos'
 import { isAndroidBrowser } from '../lib/printer'
 import { syncEnabled } from '../lib/supabase'
-import { resetShopData, switchShopId, syncNow } from '../lib/sync'
+import { OFFLINE_SYNC_MESSAGE, resetShopData, switchShopId, syncNow } from '../lib/sync'
 import { formatBillDate } from '../lib/bill'
 import { getDevice, setDeviceName } from '../lib/device'
 
@@ -213,6 +213,8 @@ export default function SettingsScreen() {
   }
 
   const me = users.find((u) => u.id === sessionUserId)
+  const offlineSyncIssue = syncError === OFFLINE_SYNC_MESSAGE
+  const offlineSyncMsg = syncMsg?.kind === 'err' && syncMsg.text === OFFLINE_SYNC_MESSAGE
 
   const syncBadgeLabel =
     syncStatus === 'syncing'
@@ -231,7 +233,9 @@ export default function SettingsScreen() {
     syncStatus === 'synced'
       ? 'bg-primary/15 text-primary'
       : syncStatus === 'error'
-        ? 'bg-destructive/15 text-destructive'
+        ? offlineSyncIssue
+          ? 'bg-amber-500/15 text-amber-700'
+          : 'bg-destructive/15 text-destructive'
         : syncStatus === 'syncing'
           ? 'bg-amber-500/15 text-amber-700'
           : 'bg-muted text-muted-foreground'
@@ -379,10 +383,14 @@ export default function SettingsScreen() {
           <p className="text-xs text-muted-foreground mb-2">Last synced: {formatBillDate(lastSyncedAt)}</p>
         )}
         {syncError && (
-          <p className="text-xs text-destructive bg-destructive/10 rounded-xl p-2.5 mb-3 font-medium">{syncError}</p>
+          <p className={`text-xs rounded-xl p-2.5 mb-3 font-medium ${
+            offlineSyncIssue ? 'text-amber-800 bg-amber-500/10' : 'text-destructive bg-destructive/10'
+          }`}>{syncError}</p>
         )}
         {syncMsg && !syncError && (
-          <p className={`text-xs mb-3 font-medium ${syncMsg.kind === 'err' ? 'text-destructive' : 'text-primary'}`}>{syncMsg.text}</p>
+          <p className={`text-xs mb-3 font-medium ${
+            offlineSyncMsg ? 'text-amber-800' : syncMsg.kind === 'err' ? 'text-destructive' : 'text-primary'
+          }`}>{syncMsg.text}</p>
         )}
         {syncEnabled && (
           <>
@@ -703,7 +711,7 @@ export default function SettingsScreen() {
       </section>
 
       <p className="text-center text-[11px] text-muted-foreground/70 pb-6 select-none" aria-label="App version">
-        V2.1.7
+        V2.1.8
       </p>
     </div>
   )
