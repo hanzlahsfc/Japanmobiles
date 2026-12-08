@@ -1,6 +1,15 @@
 @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Noto+Naskh+Arabic:wght@400;500;600;700&display=swap');
 @import "tailwindcss";
 
+/* Oxford (Roger White) — used for the "Japan" wordmark. See public/fonts/oxford-license.txt. */
+@font-face {
+  font-family: "Oxford";
+  src: url("/fonts/oxford.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
 @theme {
   /* Check-In design language: soft canvas, ink text, teal brand, lime accent, pastels */
   --color-primary: #17807d;

@@ -8,6 +8,10 @@ import { initSync } from './lib/sync'
 
 initSync()
 
+// Load the Oxford wordmark font up front so canvas label previews don't fall
+// back to Georgia on the first print.
+void document.fonts?.load('16px "Oxford"')
+
 // Surface fatal errors on screen instead of a silent white page
 window.addEventListener('error', (e) => {
   const el = document.getElementById('root')

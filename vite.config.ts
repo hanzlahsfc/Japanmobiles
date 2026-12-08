@@ -10,6 +10,11 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
+      workbox: {
+        // Include the self-hosted Oxford wordmark font so labels keep their
+        // typeface offline.
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,ttf,webmanifest}'],
+      },
       manifest: {
         name: 'Japan Mobiles & Accessories',
         short_name: 'Japan Mobiles',

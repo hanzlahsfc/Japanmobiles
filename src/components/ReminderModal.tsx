@@ -32,7 +32,7 @@ export default function ReminderModal({
       try {
         const { toBlob } = await import('html-to-image')
         await Promise.all(Array.from(node!.querySelectorAll('img'), (img) => img.decode()))
-        const blob = await toBlob(node!, { pixelRatio: 2, backgroundColor: 'white', skipFonts: true })
+        const blob = await toBlob(node!, { pixelRatio: 2, backgroundColor: 'white' })
         if (!blob) throw new Error('empty')
         if (active) {
           setFile(new File([blob], `reminder-${customerName.replace(/\W+/g, '-')}.png`, { type: 'image/png' }))

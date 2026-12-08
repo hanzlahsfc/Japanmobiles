@@ -30,6 +30,51 @@ type SelectItem = { key: string; item: LabelItem }
 /** Old records stored "Warranty" / "Warranty:" only as the on/off marker. */
 const isWarrantyMarker = (value: string | undefined) => /^warranty:?$/i.test((value ?? '').trim())
 
+/**
+ * Print-copies field. Tapping it selects the current value so a new number
+ * replaces it, and the field can be cleared while typing instead of snapping
+ * back to 1. Accepts multi-digit counts (up to 999).
+ */
+function CopiesInput({
+  value,
+  onChange,
+  label,
+  className,
+  stopClick,
+}: {
+  value: number
+  onChange: (copies: number) => void
+  label?: string
+  className: string
+  stopClick?: boolean
+}) {
+  const [text, setText] = useState(() => String(value))
+  const commit = (raw: string) => {
+    const digits = raw.replace(/\D/g, '').slice(0, 3)
+    setText(digits)
+    if (digits) onChange(Math.max(1, Number(digits)))
+  }
+  return (
+    <input
+      type="text"
+      inputMode="numeric"
+      pattern="[0-9]*"
+      autoComplete="off"
+      value={text}
+      aria-label={label}
+      onFocus={(e) => e.currentTarget.select()}
+      onClick={(e) => { if (stopClick) e.stopPropagation(); e.currentTarget.select() }}
+      onChange={(e) => commit(e.target.value)}
+      onBlur={() => {
+        const copies = Math.max(1, Math.min(999, Math.floor(Number(text)) || 1))
+        setText(String(copies))
+        onChange(copies)
+      }}
+      className={className}
+    />
+  )
+}
+
 export default function Barcodes({ original }: { original?: BarcodeLogEntry }) {
   const { t, lang } = useLang()
   const settings = useStore(s => s.settings)
@@ -375,16 +420,11 @@ export default function Barcodes({ original }: { original?: BarcodeLogEntry }) {
               <div className="grid gap-1 text-[11px] font-semibold text-muted-foreground">
                 <label>
                   {t('qty')}
-                  <input
-                    type="number"
-                    min="1"
-                    step="1"
+                  <CopiesInput
                     value={copiesOf(key)}
-                    onChange={e => {
-                      const next = Math.max(1, Math.floor(Number(e.target.value) || 1))
-                      setCopiesById(prev => ({ ...prev, [key]: next }))
-                    }}
-                    onClick={e => e.stopPropagation()}
+                    onChange={next => setCopiesById(prev => ({ ...prev, [key]: next }))}
+                    label={t('qty')}
+                    stopClick
                     className="mt-0.5 w-16 rounded-lg border border-border bg-card px-2 py-1 text-center text-sm font-bold text-foreground"
                   />
                 </label>
@@ -430,16 +470,11 @@ export default function Barcodes({ original }: { original?: BarcodeLogEntry }) {
                   <div className="flex flex-wrap items-end gap-1.5">
                     <label className="grid gap-1 text-[11px] font-semibold text-muted-foreground">
                       {t('qty')}
-                      <input
-                        type="number"
-                        min="1"
-                        step="1"
+                      <CopiesInput
                         value={copiesOf(`saved:${product.id}`)}
-                        onChange={e => {
-                          const next = Math.max(1, Math.floor(Number(e.target.value) || 1))
-                          setCopiesById(prev => ({ ...prev, [`saved:${product.id}`]: next }))
-                        }}
-                        className="w-14 rounded-lg border border-border bg-card px-2 py-1 text-center text-sm font-bold text-foreground"
+                        onChange={next => setCopiesById(prev => ({ ...prev, [`saved:${product.id}`]: next }))}
+                        label={t('qty')}
+                        className="w-16 rounded-lg border border-border bg-card px-2 py-1 text-center text-sm font-bold text-foreground"
                       />
                     </label>
                     <button
@@ -543,12 +578,10 @@ export default function Barcodes({ original }: { original?: BarcodeLogEntry }) {
       <div className="flex items-end gap-2">
         <label className="grid gap-1 text-[11px] font-semibold text-muted-foreground">
           {t('qty')}
-          <input
-            type="number"
-            min="1"
-            step="1"
+          <CopiesInput
             value={labelCopies}
-            onChange={e => setLabelCopies(Math.max(1, Math.floor(Number(e.target.value) || 1)))}
+            onChange={setLabelCopies}
+            label={t('qty')}
             className="w-20 rounded-xl border border-border bg-card px-3 py-2 text-center text-base font-bold text-foreground"
           />
         </label>

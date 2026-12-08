@@ -106,8 +106,6 @@ export function renderTag(p: TagProduct, settings: Settings, now = new Date()) {
   const barcodePercent = savedBarcodeWidth === undefined || savedBarcodeWidth === 100 || savedBarcodeWidth === 72
     ? 75
     : Math.min(75, savedBarcodeWidth)
-  // The warranty write-in underline ends where the widest allowed barcode ends.
-  const barcodeRightEdge = Math.round(width / 2 + width * Math.max(20, barcodePercent) / 200)
   const barsElement = tagElement(template, 'bars')
   const barsWanted = Math.max(1, Math.round(barsElement.size * height / 240))
   const caption = tagElement(template, 'caption')
@@ -174,17 +172,16 @@ export function renderTag(p: TagProduct, settings: Settings, now = new Date()) {
       const label = !custom || /^warranty:?$/i.test(custom) ? 'Warranty:' : custom
       const size = Math.max(20, Math.round(el.size * height / 240))
       const gap = Math.round(size * 0.3)
-      // Inset from the left toward the middle; the pen line ends at the
-      // barcode's 75% right edge instead of the label edge.
+      // Inset from the left toward the middle; leave a wider right margin so
+      // the write-in line stops short of the label edge.
       const left = Math.round(width * 0.17)
-      const rightEdge = barcodeRightEdge
+      const rightEdge = Math.round(width * 0.82)
       ctx.font = '700 ' + size + 'px sans-serif'
       const maxTextWidth = Math.max(1, Math.min(Math.round(contentWidth * 0.55), rightEdge - left - gap))
       const labelWidth = Math.min(ctx.measureText(label).width, maxTextWidth)
-      // Pin the write-in row to its previous absolute position (207 px on the
-      // 400×240 label) so barcode/caption changes cannot drag it up or down.
+      // Pin the write-in row low on the label so there is room to write a date.
       const bottomSafe = height - 4
-      const warrantyLineY = Math.round(height * 0.8625)
+      const warrantyLineY = Math.round(height * 0.895)
       const maxY = Math.floor(bottomSafe - size / 2)
       const lineY = Math.min(warrantyLineY, maxY)
       ctx.textAlign = 'left'
@@ -192,7 +189,7 @@ export function renderTag(p: TagProduct, settings: Settings, now = new Date()) {
       ctx.font = '700 ' + size + 'px sans-serif'
       ctx.fillText(label, left, lineY, maxTextWidth)
       const underlineX = Math.round(left + labelWidth + gap)
-      const thickness = Math.max(1, Math.round(size / 8))
+      const thickness = Math.max(1, Math.round(size / 12))
       const underlineY = Math.min(Math.round(lineY + size * 0.4), bottomSafe - thickness)
       const underlineWidth = Math.max(1, rightEdge - underlineX)
       ctx.fillRect(underlineX, underlineY, underlineWidth, thickness)
@@ -241,7 +238,7 @@ export function renderTag(p: TagProduct, settings: Settings, now = new Date()) {
     }
     ctx.fillStyle = key === 'subtitle' ? '#111' : key === 'caption' ? '#222' : '#111'
     ctx.font = key === 'title'
-      ? 'bold ' + size + 'px Georgia, Times New Roman, serif'
+      ? size + 'px "Oxford", Georgia, "Times New Roman", serif'
       : key === 'subtitle'
         ? '700 ' + size + 'px sans-serif'
         : key === 'caption'
