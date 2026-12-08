@@ -4,7 +4,7 @@ import type { Settings } from '../types'
 import ReminderCard from './ReminderCard'
 import { balanceLabel } from '../lib/records'
 
-const SALUTATIONS = ['Dear Brother', 'Dear Sister', 'Dear Uncle'] as const
+const SALUTATIONS = ['Dear Brother', 'Dear Sister', 'Dear Uncle', 'Dear Aunty'] as const
 type Salutation = typeof SALUTATIONS[number]
 
 // Preview + share a payment-reminder card image (WhatsApp / save).
@@ -104,7 +104,7 @@ export default function ReminderModal({
           <div className="mb-1.5 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
             {ur ? 'سلام' : 'Greeting'}
           </div>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-2 gap-2">
             {SALUTATIONS.map((s) => (
               <button
                 key={s}
