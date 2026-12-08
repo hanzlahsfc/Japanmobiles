@@ -11,12 +11,28 @@ export function isAndroidBrowser() {
   return typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent)
 }
 
-export async function connectAndroidBluetoothPrinter(): Promise<void> {
+export function isIOS() {
+  if (typeof navigator === 'undefined') return false
+  return /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+}
+
+/**
+ * Connect the BLE label printer. Works anywhere Web Bluetooth is exposed:
+ * Android Chrome, desktop Chrome/Edge, and iOS browsers/extensions that add
+ * the API (Bluefy, beacio/iOSWebBLE). Safari itself has no Web Bluetooth.
+ */
+export async function connectBluetoothPrinter(): Promise<void> {
   if (!btSupported) {
-    throw new Error('Direct Bluetooth printing needs Chrome on Android. The system print dialog cannot connect to this printer.')
+    throw new Error(isIOS()
+      ? 'iPhone Safari cannot print to Bluetooth directly. Open the app in Bluefy or install a Web Bluetooth Safari extension.'
+      : 'This browser cannot connect to a Bluetooth printer directly.')
   }
   if (!btConnected()) await connectBtPrinter()
 }
+
+/** @deprecated Use connectBluetoothPrinter — kept for older call sites. */
+export const connectAndroidBluetoothPrinter = connectBluetoothPrinter
 
 function transportFor(kind: 'receipt' | 'label', s: Settings): '' | 'usb' | 'bt' {
   // A connected Speed-X is the label printer — don't also use it for receipts.

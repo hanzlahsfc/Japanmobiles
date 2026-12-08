@@ -6,7 +6,8 @@ import { toast } from '../lib/toast'
 import { randomBarcode } from '../lib/labels'
 import { renderTag, tagElement, type TagProduct } from '../lib/tag'
 import { printTags } from '../lib/labelpos'
-import { anyPrinterConnected, connectAndroidBluetoothPrinter, isAndroidBrowser } from '../lib/printer'
+import { anyPrinterConnected, connectBluetoothPrinter, isAndroidBrowser, isIOS } from '../lib/printer'
+import { btSupported } from '../lib/blepos'
 
 import type { BarcodeLogEntry, Product } from '../types'
 
@@ -235,9 +236,10 @@ export default function Barcodes({ original }: { original?: BarcodeLogEntry }) {
     if (jobs.length === 0 || printing) return
     setPrinting(true)
     try {
-      if (isAndroidBrowser() && settings.labelOutput !== 'speedx-usb') {
+      const directBt = btSupported && (isAndroidBrowser() || isIOS())
+      if (directBt && settings.labelOutput !== 'speedx-usb') {
         try {
-          await connectAndroidBluetoothPrinter()
+          await connectBluetoothPrinter()
           await printTags(jobs.map(job => job.canvas), 'speedx-ble')
         } catch (err) {
           // BLE connect/print failed — fall back to the system print screen
@@ -246,8 +248,16 @@ export default function Barcodes({ original }: { original?: BarcodeLogEntry }) {
           browserPrint(jobs)
         }
       } else if (settings.labelOutput?.startsWith('speedx-') || (settings.labelOutput !== 'driver' && anyPrinterConnected())) {
-        await printTags(jobs.map(job => job.canvas), settings.labelOutput)
+        try {
+          await printTags(jobs.map(job => job.canvas), settings.labelOutput)
+        } catch (err) {
+          // The configured printer isn't reachable from this device/browser.
+          console.warn('Label print failed, using browser print', err)
+          toast(isIOS() && !btSupported ? t('iosBtPrint') : t('printFallback'))
+          browserPrint(jobs)
+        }
       } else {
+        if (isIOS() && !btSupported) toast(t('iosBtPrint'))
         browserPrint(jobs)
       }
     } catch (err) { setMessage(String(err)) }

@@ -8,7 +8,7 @@ import { useLang } from '../useLang'
 import type { Settings } from '../types'
 import { connectPrinter, disconnectPrinter, printLines, usbDeviceName, usbSupported } from '../lib/escpos'
 import { btDeviceName, btPrintLines, btSupported, connectBtPrinter, disconnectBtPrinter, onBtDisconnect } from '../lib/blepos'
-import { isAndroidBrowser } from '../lib/printer'
+import { isAndroidBrowser, isIOS } from '../lib/printer'
 import { syncEnabled } from '../lib/supabase'
 import { OFFLINE_SYNC_MESSAGE, resetShopData, switchShopId, syncNow } from '../lib/sync'
 import { formatBillDate } from '../lib/bill'
@@ -464,7 +464,14 @@ export default function SettingsScreen() {
             {serialSupported && <option value="speedx-serial">Speed-X SP-690UB · Bluetooth Classic (TSPL)</option>}
           </select>
         </label>
-        {output === 'driver' && !isAndroidBrowser() && <p className="mb-3 text-xs">{ur ? 'پرنٹر کا ڈرائیور انسٹال کریں۔ بارکوڈ سے لیبل پرنٹ کرتے وقت Speed-X اور درست کاغذ کا سائز منتخب کریں۔' : 'Install the Speed-X printer driver, then choose the SP-690UB and the matching paper size in the barcode print dialog. Use 100% scale.'}</p>}
+        {isIOS() && !btSupported && (
+          <p className="mb-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-900">
+            {ur
+              ? 'آئی فون سفاری میں براہِ راست بلوٹوتھ پرنٹنگ دستیاب نہیں۔ لیبل پرنٹ کرنے کے لیے ایپ کو Bluefy میں کھولیں، یا سسٹم پرنٹ ڈائیلاگ استعمال کریں۔'
+              : <>iPhone Safari can’t print to Bluetooth directly. Open this app in <a href="https://apps.apple.com/app/bluefy-web-ble-browser/id1492822055" target="_blank" rel="noopener noreferrer" className="font-bold underline">Bluefy</a> to use the Bluetooth printer, or use the system print dialog.</>}
+          </p>
+        )}
+        {output === 'driver' && !isAndroidBrowser() && !isIOS() && <p className="mb-3 text-xs">{ur ? 'پرنٹر کا ڈرائیور انسٹال کریں۔ بارکوڈ سے لیبل پرنٹ کرتے وقت Speed-X اور درست کاغذ کا سائز منتخب کریں۔' : 'Install the Speed-X printer driver, then choose the SP-690UB and the matching paper size in the barcode print dialog. Use 100% scale.'}</p>}
         {output === 'speedx-serial' && <div className="mb-3">
           <p className="text-xs mb-2">{ur ? 'پہلے کمپیوٹر کی بلوٹوتھ سیٹنگز میں پرنٹر پیئر کریں۔' : 'Pair the printer in your computer’s Bluetooth settings, then select its serial port.'}</p>
           <button type="button" disabled={printerBusy} className="bg-muted px-3 py-2 rounded-lg text-sm" onClick={async () => {
@@ -711,7 +718,7 @@ export default function SettingsScreen() {
       </section>
 
       <p className="text-center text-[11px] text-muted-foreground/70 pb-6 select-none" aria-label="App version">
-        V2.2.13
+        V2.2.14
       </p>
     </div>
   )

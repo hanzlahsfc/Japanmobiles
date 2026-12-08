@@ -10,7 +10,8 @@ import { getDevice } from '../lib/device'
 import { randomBarcode } from '../lib/labels'
 import { renderTag } from '../lib/tag'
 import { printTag } from '../lib/labelpos'
-import { anyPrinterConnected, connectAndroidBluetoothPrinter, isAndroidBrowser } from '../lib/printer'
+import { anyPrinterConnected, connectBluetoothPrinter, isAndroidBrowser, isIOS } from '../lib/printer'
+import { btSupported } from '../lib/blepos'
 import ReminderModal from '../components/ReminderModal'
 import type { CustomerInfo } from '../lib/records'
 import type { PurchaseRecord } from '../types'
@@ -173,9 +174,10 @@ export default function Ledger() {
     if (!labelPreview || printing) return
     setPrinting(true)
     try {
-      if (isAndroidBrowser() && settings.labelOutput !== 'speedx-usb') {
+      const directBt = btSupported && (isAndroidBrowser() || isIOS())
+      if (directBt && settings.labelOutput !== 'speedx-usb') {
         try {
-          await connectAndroidBluetoothPrinter()
+          await connectBluetoothPrinter()
           await printTag(labelPreview.canvas, 'speedx-ble')
         } catch (err) {
           // BLE connect/print failed — fall back to the system print screen
@@ -185,8 +187,17 @@ export default function Ledger() {
           window.print()
         }
       } else if (settings.labelOutput?.startsWith('speedx-') || (settings.labelOutput !== 'driver' && anyPrinterConnected())) {
-        await printTag(labelPreview.canvas, settings.labelOutput)
+        try {
+          await printTag(labelPreview.canvas, settings.labelOutput)
+        } catch (err) {
+          // The configured printer isn't reachable from this device/browser.
+          console.warn('Label print failed, using browser print', err)
+          toast(isIOS() && !btSupported ? t('iosBtPrint') : t('printFallback'))
+          document.body.classList.add('label-print')
+          window.print()
+        }
       } else {
+        if (isIOS() && !btSupported) toast(t('iosBtPrint'))
         document.body.classList.add('label-print')
         window.print()
       }

@@ -4,7 +4,8 @@ import type { Bill, Settings } from '../types'
 import Invoice from './Invoice'
 import ReceiptShare from './ReceiptShare'
 import { printTag } from '../lib/labelpos'
-import { connectAndroidBluetoothPrinter, isAndroidBrowser, receiptPrinterConnected } from '../lib/printer'
+import { connectBluetoothPrinter, isAndroidBrowser, isIOS, receiptPrinterConnected } from '../lib/printer'
+import { btSupported } from '../lib/blepos'
 import { useLang } from '../useLang'
 import { toast } from '../lib/toast'
 
@@ -49,10 +50,10 @@ export default function ReceiptModal({
     if (printing) return
     setPrinting(true)
     setPrintNote(null)
-    const androidBrowser = isAndroidBrowser()
-    if (androidBrowser && settings.labelOutput !== 'speedx-usb') {
+    const directBt = btSupported && (isAndroidBrowser() || isIOS())
+    if (directBt && settings.labelOutput !== 'speedx-usb') {
       try {
-        await connectAndroidBluetoothPrinter()
+        await connectBluetoothPrinter()
       } catch (err) {
         // BLE unavailable or connect failed — fall back to the system print screen
         console.warn('BLE connect failed, using browser print', err)
