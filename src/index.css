@@ -97,7 +97,7 @@ button:disabled { opacity: 0.45; }
 .invoice-paper th:nth-child(3), .invoice-paper td:nth-child(3) { width:10%; }
 .invoice-paper th:nth-child(4), .invoice-paper td:nth-child(4) { width:15%; }
 .invoice-paper th:nth-child(5), .invoice-paper td:nth-child(5) { width:10%; }
-.invoice-paper th:nth-child(6), .invoice-paper td:nth-child(6) { width:18%; }
+.invoice-paper th:nth-child(6), .invoice-paper td:nth-child(6) { width:25%; padding-inline-end:7px; }
 .invoice-paper th:nth-child(2), .invoice-paper td:nth-child(2) { white-space:normal; overflow-wrap:anywhere; word-break:break-word; }
 .invoice-paper td:nth-child(n+3), .invoice-paper th:nth-child(n+3) { text-align:end; }
 .invoice-summary { display:grid; grid-template-columns:1fr 2fr; gap:3px; align-items:start; }
@@ -141,9 +141,11 @@ button:disabled { opacity: 0.45; }
   body.label-print #label-print {
     display: block;
     background: white;
+    margin: 0;
+    padding: 0;
   }
   /* Shop label printer is 50 mm × 30 mm (400 × 240 dots at 8 dots/mm). */
-  #label-print img { display: block; width: 50mm; height: 30mm; break-inside: avoid; break-after: page; }
+  #label-print img { display: block; width: 50mm; height: 30mm; margin: 0; padding: 0; overflow: hidden; object-fit: fill; box-sizing: border-box; break-inside: avoid; break-after: page; }
   #label-print img:last-child { break-after: auto; }
 }
 @media screen {

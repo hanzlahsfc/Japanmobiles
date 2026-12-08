@@ -39,7 +39,7 @@ export default function Invoice({ bill, settings }: { bill: Bill; settings: Sett
     <p>{label('Remarks','ریمارکس')}: {details?.remarks}</p>
     {settings.reminderPhones && (
       <div className="invoice-reminder">
-        <span className="reminder-title">{label('Contact number', 'رابطہ نمبر')}:</span>
+        <span className="reminder-title">{label('Contact Number', 'رابطہ نمبر')}:</span>
         {settings.reminderPhones.split(/[,;\n]+/).map((p) => p.trim()).filter(Boolean).map((p, i) => <div key={i}>{p}</div>)}
       </div>
     )}

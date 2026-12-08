@@ -4,10 +4,10 @@ import { stripEmoji } from './bill'
 
 type ElementStyle = { x: number; y: number; size: number; text: string }
 export const tagDefaults = {
-  title: { text: 'Japan', x: 50, y: 14, size: 36 },
-  subtitle: { text: 'Mobile & Accessories', x: 50, y: 34, size: 18 },
+  title: { text: 'Japan', x: 50, y: 9, size: 36 },
+  subtitle: { text: 'Mobile & Accessories', x: 50, y: 26, size: 18 },
   product: { text: '{name} {price}', x: 50, y: 44, size: 17 },
-  bars: { text: '{barcode}', x: 50, y: 61, size: 56 },
+  bars: { text: '{barcode}', x: 50, y: 61, size: 44 },
   caption: { text: '{barcode}', x: 50, y: 78, size: 15 },
   warranty: { text: '', x: 50, y: 92, size: 20 },
 } satisfies Record<string, ElementStyle>
@@ -83,7 +83,7 @@ export function renderTag(p: TagProduct, settings: Settings, now = new Date()) {
 
   const product = tagElement(template, 'product')
   const priceSize = Math.max(11, Math.round(product.size * height / 240))
-  const priceY = Math.round(height * 0.53)
+  const priceY = Math.round(height * 0.46)
   const priceTop = priceY - priceSize / 2
   const nameBottom = priceTop - 3
 
@@ -157,21 +157,23 @@ export function renderTag(p: TagProduct, settings: Settings, now = new Date()) {
       ctx.font = '700 ' + size + 'px sans-serif'
       const maxTextWidth = Math.round(contentWidth * 0.55)
       const labelWidth = Math.min(ctx.measureText(label).width, maxTextWidth)
-      // Sit below the barcode caption with a small gap and stay in the canvas.
+      // Sit below the barcode caption with a small gap and stay inside the canvas.
+      const bottomSafe = height - 4
       const captionBottom = captionY + captionSize / 2
       const preferredY = Math.round(el.y / 100 * height)
-      const minY = Math.ceil(captionBottom + size / 2 + 2)
-      const maxY = Math.floor(height - size / 2 - 2)
-      const lineY = Math.max(minY, Math.min(preferredY, maxY))
+      const minY = Math.ceil(captionBottom + size / 2 + 1)
+      const maxY = Math.floor(bottomSafe - size / 2)
+      const lineY = Math.min(Math.max(minY, Math.min(preferredY, maxY)), maxY)
       const left = margin
       ctx.textAlign = 'left'
       ctx.fillStyle = '#111'
       ctx.font = '700 ' + size + 'px sans-serif'
       ctx.fillText(label, left, lineY, maxTextWidth)
       const underlineX = Math.round(left + labelWidth + gap)
-      const underlineY = Math.round(lineY + size * 0.4)
+      const thickness = Math.max(1, Math.round(size / 8))
+      const underlineY = Math.min(Math.round(lineY + size * 0.4), bottomSafe - thickness)
       const underlineWidth = Math.max(1, Math.round(width - margin - underlineX))
-      ctx.fillRect(underlineX, underlineY, underlineWidth, Math.max(1, Math.round(size / 8)))
+      ctx.fillRect(underlineX, underlineY, underlineWidth, thickness)
       continue
     }
     if (key === 'product') {
@@ -220,12 +222,14 @@ export function renderTag(p: TagProduct, settings: Settings, now = new Date()) {
       ctx.drawImage(bars, Math.round(width / 2 - bars.width / 2), Math.round(barsY - barsHeight / 2), bars.width, barsHeight)
       continue
     }
-    ctx.fillStyle = key === 'subtitle' ? '#444' : key === 'caption' ? '#222' : '#111'
+    ctx.fillStyle = key === 'subtitle' ? '#111' : key === 'caption' ? '#222' : '#111'
     ctx.font = key === 'title'
       ? 'bold ' + size + 'px Georgia, Times New Roman, serif'
-      : key === 'caption'
-        ? '900 ' + size + 'px sans-serif'
-        : size + 'px sans-serif'
+      : key === 'subtitle'
+        ? '700 ' + size + 'px sans-serif'
+        : key === 'caption'
+          ? '900 ' + size + 'px sans-serif'
+          : size + 'px sans-serif'
     ctx.fillText(text, x, key === 'caption' ? captionY : Math.round(el.y / 100 * height), available)
   }
   return canvas
