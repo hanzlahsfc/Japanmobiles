@@ -101,6 +101,13 @@ export function renderTag(p: TagProduct, settings: Settings, now = new Date()) {
   const nameBottom = priceTop - 3
 
   // Bars sit below the reserved price line, with the caption directly under them.
+  // Old templates using 100% or 72% are normalized to the 75% cap.
+  const savedBarcodeWidth = template.barcodeWidth
+  const barcodePercent = savedBarcodeWidth === undefined || savedBarcodeWidth === 100 || savedBarcodeWidth === 72
+    ? 75
+    : Math.min(75, savedBarcodeWidth)
+  // The warranty write-in underline ends where the widest allowed barcode ends.
+  const barcodeRightEdge = Math.round(width / 2 + width * Math.max(20, barcodePercent) / 200)
   const barsElement = tagElement(template, 'bars')
   const barsWanted = Math.max(1, Math.round(barsElement.size * height / 240))
   const caption = tagElement(template, 'caption')
@@ -167,9 +174,10 @@ export function renderTag(p: TagProduct, settings: Settings, now = new Date()) {
       const label = !custom || /^warranty:?$/i.test(custom) ? 'Warranty:' : custom
       const size = Math.max(20, Math.round(el.size * height / 240))
       const gap = Math.round(size * 0.3)
-      // Inset from the left toward the middle, and leave a 4 mm right margin.
+      // Inset from the left toward the middle; the pen line ends at the
+      // barcode's 75% right edge instead of the label edge.
       const left = Math.round(width * 0.17)
-      const rightEdge = width - 32
+      const rightEdge = barcodeRightEdge
       ctx.font = '700 ' + size + 'px sans-serif'
       const maxTextWidth = Math.max(1, Math.min(Math.round(contentWidth * 0.55), rightEdge - left - gap))
       const labelWidth = Math.min(ctx.measureText(label).width, maxTextWidth)
@@ -204,13 +212,8 @@ export function renderTag(p: TagProduct, settings: Settings, now = new Date()) {
     }
     if (!text) continue
     if (key === 'bars') {
-      // Cap the barcode at 75% of the label. Old templates using 100% or 72%
-      // are rendered at 75% without needing to be edited.
-      const savedWidth = template.barcodeWidth
-      const percent = savedWidth === undefined || savedWidth === 100 || savedWidth === 72
-        ? 75
-        : Math.min(75, savedWidth)
-      const targetWidth = Math.max(20, Math.round(width * Math.max(20, percent) / 100))
+      // Cap the barcode at 75% of the label.
+      const targetWidth = Math.max(20, Math.round(width * Math.max(20, barcodePercent) / 100))
       const renderBars = (moduleWidth: number) => {
         const bars = document.createElement('canvas')
         JsBarcode(bars, text, {

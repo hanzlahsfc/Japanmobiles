@@ -5,7 +5,7 @@ import { useLang } from '../useLang'
 import { toast } from '../lib/toast'
 import { randomBarcode } from '../lib/labels'
 import { renderTag, tagElement, type TagProduct } from '../lib/tag'
-import { printTag } from '../lib/labelpos'
+import { printTags } from '../lib/labelpos'
 import { anyPrinterConnected, connectAndroidBluetoothPrinter, isAndroidBrowser } from '../lib/printer'
 
 import type { BarcodeLogEntry, Product } from '../types'
@@ -193,7 +193,7 @@ export default function Barcodes({ original }: { original?: BarcodeLogEntry }) {
       if (isAndroidBrowser() && settings.labelOutput !== 'speedx-usb') {
         try {
           await connectAndroidBluetoothPrinter()
-          for (const job of jobs) await printTag(job.canvas, 'speedx-ble')
+          await printTags(jobs.map(job => job.canvas), 'speedx-ble')
         } catch (err) {
           // BLE connect/print failed — fall back to the system print screen
           console.warn('BLE label print failed, using browser print', err)
@@ -201,7 +201,7 @@ export default function Barcodes({ original }: { original?: BarcodeLogEntry }) {
           browserPrint(jobs)
         }
       } else if (settings.labelOutput?.startsWith('speedx-') || (settings.labelOutput !== 'driver' && anyPrinterConnected())) {
-        for (const job of jobs) await printTag(job.canvas, settings.labelOutput)
+        await printTags(jobs.map(job => job.canvas), settings.labelOutput)
       } else {
         browserPrint(jobs)
       }
