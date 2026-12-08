@@ -43,7 +43,7 @@ export default function ReminderCard({
         >
           {japanHeading ? 'Japan' : shop}
         </div>
-        {japanHeading && <div className="text-base text-teal-100">Mobiles &amp; Accessories</div>}
+        {japanHeading && <div className="text-lg text-teal-100">Mobiles &amp; Accessories</div>}
       </div>
 
       <div className="px-5 py-5">
