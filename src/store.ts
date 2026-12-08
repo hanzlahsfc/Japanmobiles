@@ -86,13 +86,18 @@ export const defaultSettings: Settings = {
   language: 'en',
 }
 
+// per-line discount in rupees, never negative
+const lineDiscount = (l: object) => Math.max(0, Number((l as { discount?: unknown }).discount) || 0)
+
 // 'g' unit: price is per kg, qty is in grams → amount = qty/1000 × price
 // 'rupees' unit: qty IS the rupee amount → amount = qty
-export const calcAmount = (l: { qty: number; price: number; unit: Unit }) => {
+// Optional per-line discount is subtracted from the gross, floored at 0.
+export const calcAmount = (l: { qty: number; price: number; unit: Unit; discount?: number }) => {
   const qty = safeNum(l.qty)
   const price = safeNum(l.price)
-  const raw = l.unit === 'g' ? (qty / 1000) * price : l.unit === 'rupees' ? qty : qty * price
-  return Math.round(raw * 100) / 100
+  const gross = l.unit === 'g' ? (qty / 1000) * price : l.unit === 'rupees' ? qty : qty * price
+  const amount = gross - lineDiscount(l)
+  return Math.max(0, Math.round(amount * 100) / 100)
 }
 
 export const lineAmount = calcAmount
@@ -297,7 +302,8 @@ export const useStore = create<State>()(
             unit: l.unit,
             price: l.price,
             amount: calcAmount(l),
-          })),
+            discount: lineDiscount(l),
+          } as Bill['items'][number] & { discount: number })),
           subtotal,
           discountType,
           discountValue,

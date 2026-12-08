@@ -7,6 +7,9 @@ import { contactsSupported, pickContacts } from '../lib/contacts'
 import ReceiptModal from '../components/ReceiptModal'
 import type { Bill, CartLine } from '../types'
 
+// Per-line discount (Rs) is optional on older carts/invoices — treat it as 0.
+const lineDiscount = (l: CartLine) => Math.max(0, (l as CartLine & { discount?: number }).discount ?? 0)
+
 export default function Receipts({ original, onDone }: { original?: Bill; onDone?: () => void }) {
   const { t, lang } = useLang()
   const settings = useStore(s => s.settings)
@@ -22,6 +25,7 @@ export default function Receipts({ original, onDone }: { original?: Bill; onDone
   const [previous, setPrevious] = useState('')
   const add = useStore(s => s.addCustomToCart)
   const setQtyOnLine = useStore(s => s.setQty)
+  const setDiscountOnLine = useStore(s => (s as unknown as { setLineDiscount?: (key: string, discount: number) => void }).setLineDiscount)
   const remove = useStore(s => s.removeLine)
   const save = useStore(s => s.checkout)
   const [name, setName] = useState('')
@@ -83,6 +87,21 @@ export default function Receipts({ original, onDone }: { original?: Bill; onDone
     setCode('')
     setName(''); setPrice(''); setQty('1')
   }
+  const updateLineDiscount = (line: CartLine, value: number) => {
+    const discount = Number.isFinite(value) ? Math.max(0, Math.round(value * 100) / 100) : 0
+    if (original) {
+      setCopy(list => list.map(item => item.key === line.key ? ({ ...item, discount } as CartLine) : item))
+      return
+    }
+    // Mirror setQty: prefer the dedicated store setter when the store provides one.
+    if (setDiscountOnLine) {
+      setDiscountOnLine(line.key, discount)
+      return
+    }
+    useStore.setState(s => ({
+      cart: s.cart.map(item => item.key === line.key ? ({ ...item, discount } as CartLine) : item),
+    }))
+  }
   return <section className="p-4 max-w-xl mx-auto">
     <h1 className="text-xl font-bold mb-4">{t('createReceipt')}</h1>
     <div className="relative mb-4">
@@ -130,17 +149,26 @@ export default function Receipts({ original, onDone }: { original?: Bill; onDone
       <button className="rounded-xl bg-muted py-2 font-bold text-primary">{t('addItem')}</button>
     </form>
     {lines.length > 0 && <div className="mt-4 card-ios p-4 grid gap-3">
-      {lines.map(l => <div className="flex items-center gap-3 border-b border-border py-2" key={l.key}>
-        <span className="flex-1">{l.name}</span>
-        <input type="number" min="0.01" step="any" className="w-16 rounded border border-border p-1" aria-label={t('qty') + ' · ' + l.name} value={l.qty}
-          onChange={e => {
-            const quantity = e.target.valueAsNumber
-            if (!Number.isFinite(quantity) || quantity <= 0) return
-            if (original) setCopy(list => list.map(item => item.key === l.key ? { ...item, qty: quantity } : item))
-            else setQtyOnLine(l.key, quantity)
-          }} /><span>{fmt(lineAmount(l), settings.currency)}</span>
-        <button aria-label={t('delete') + ' ' + l.name} onClick={() => original ? setCopy(list => list.filter(item => item.key !== l.key)) : remove(l.key)}>×</button>
-      </div>)}
+      {lines.map(l => {
+        const disc = lineDiscount(l)
+        return <div className="flex items-center gap-3 border-b border-border py-2" key={l.key}>
+          <span className="flex-1">{l.name}</span>
+          <input type="number" min="0.01" step="any" className="w-16 rounded border border-border p-1" aria-label={t('qty') + ' · ' + l.name} value={l.qty}
+            onChange={e => {
+              const quantity = e.target.valueAsNumber
+              if (!Number.isFinite(quantity) || quantity <= 0) return
+              if (original) setCopy(list => list.map(item => item.key === l.key ? { ...item, qty: quantity } : item))
+              else setQtyOnLine(l.key, quantity)
+            }} />
+          <label className="flex items-center gap-1 text-xs text-muted-foreground">
+            {ur ? 'رعایت' : 'Dis.'}
+            <input type="number" min="0" step="0.01" className="w-16 rounded border border-border p-1 text-foreground" aria-label={(ur ? 'رعایت' : 'Dis.') + ' · ' + l.name} value={disc}
+              onChange={e => updateLineDiscount(l, e.target.valueAsNumber)} />
+          </label>
+          <span>{fmt(lineAmount(l), settings.currency)}</span>
+          <button aria-label={t('delete') + ' ' + l.name} onClick={() => original ? setCopy(list => list.filter(item => item.key !== l.key)) : remove(l.key)}>×</button>
+        </div>
+      })}
       <strong>{t('total')} · {fmt(totals.total, settings.currency)}</strong>
       <label>{ur ? 'انوائس نمبر' : 'Invoice number'}
         <input className={field} type="number" min="1" step="1" inputMode="numeric" value={billNo}

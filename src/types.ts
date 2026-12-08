@@ -22,6 +22,8 @@ export interface CartLine {
   unit: Unit
   qty: number
   price: number
+  // per-line discount in Rs. Optional; missing means 0 (old invoices still load).
+  discount?: number
 }
 
 export type PayMethod = 'cash' | 'qr' | 'credit' | 'ledger' | 'purchase'
@@ -70,6 +72,8 @@ export interface BillItem {
   unit: Unit
   price: number
   amount: number
+  // per-line discount in Rs. Optional; missing means 0 (old invoices still load).
+  discount?: number
   // embedded on items[0] only — survives the Supabase bills round-trip
   invoice?: InvoiceDetails
   record?: ShopRecord
