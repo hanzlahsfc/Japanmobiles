@@ -154,17 +154,19 @@ export function renderTag(p: TagProduct, settings: Settings, now = new Date()) {
       const label = !custom || /^warranty:?$/i.test(custom) ? 'Warranty:' : custom
       const size = Math.max(20, Math.round(el.size * height / 240))
       const gap = Math.round(size * 0.3)
+      // Inset from the left toward the middle, and leave a 4 mm right margin.
+      const left = Math.round(width * 0.17)
+      const rightEdge = width - 32
       ctx.font = '700 ' + size + 'px sans-serif'
-      const maxTextWidth = Math.round(contentWidth * 0.55)
+      const maxTextWidth = Math.max(1, Math.min(Math.round(contentWidth * 0.55), rightEdge - left - gap))
       const labelWidth = Math.min(ctx.measureText(label).width, maxTextWidth)
-      // Sit below the barcode caption with a small gap and stay inside the canvas.
+      // Sit just below the barcode caption with a small 8–12 px gap, not pinned
+      // to the bottom edge of the label.
       const bottomSafe = height - 4
       const captionBottom = captionY + captionSize / 2
-      const preferredY = Math.round(el.y / 100 * height)
-      const minY = Math.ceil(captionBottom + size / 2 + 1)
+      const verticalGap = Math.max(8, Math.min(12, Math.round(size * 0.5)))
       const maxY = Math.floor(bottomSafe - size / 2)
-      const lineY = Math.min(Math.max(minY, Math.min(preferredY, maxY)), maxY)
-      const left = margin
+      const lineY = Math.min(Math.round(captionBottom + verticalGap + size / 2), maxY)
       ctx.textAlign = 'left'
       ctx.fillStyle = '#111'
       ctx.font = '700 ' + size + 'px sans-serif'
@@ -172,7 +174,7 @@ export function renderTag(p: TagProduct, settings: Settings, now = new Date()) {
       const underlineX = Math.round(left + labelWidth + gap)
       const thickness = Math.max(1, Math.round(size / 8))
       const underlineY = Math.min(Math.round(lineY + size * 0.4), bottomSafe - thickness)
-      const underlineWidth = Math.max(1, Math.round(width - margin - underlineX))
+      const underlineWidth = Math.max(1, rightEdge - underlineX)
       ctx.fillRect(underlineX, underlineY, underlineWidth, thickness)
       continue
     }
