@@ -45,6 +45,17 @@ interface State {
   removeLine: (key: string) => void
   clearCart: () => void
   checkout: (payMethod: Bill['payMethod'], discountType: Bill['discountType'], discountValue: number, customer?: string, invoice?: Bill['invoice'], draft?: CartLine[], customerRef?: { id: string; phone?: string }, options?: { postLedger?: boolean; billNo?: number }) => Bill
+  /** Rewrite an existing sale invoice and re-sync its linked ledger credit. */
+  updateSaleBill: (billId: string, input: {
+    items: CartLine[]
+    customer?: string
+    customerId?: string
+    customerPhone?: string
+    invoice?: Bill['invoice']
+    payMethod: Bill['payMethod']
+    discountType: Bill['discountType']
+    discountValue: number
+  }) => Bill
   addLedgerEntry: (input: { customerId: string; customerName: string; phone?: string; kind: 'credit' | 'payment'; amount: number; note?: string }) => void
   ensureCustomer: (name: string, phone?: string) => { id: string; name: string; phone?: string }
   /** Remove a customer and all their ledger entries (credit, payments, notes). */
@@ -328,6 +339,7 @@ export const useStore = create<State>()(
             amount: owed,
             note: `Bill #${bill.no}`,
             billNo: bill.no,
+            billId: bill.id,
           }, at), owed, trimmedCustomer || 'Customer', at)
         }
         // Continue auto numbering from the highest invoice number in use, including
@@ -342,6 +354,84 @@ export const useStore = create<State>()(
           cart: draft ? s.cart : [],
         })
         return bill
+      },
+
+      updateSaleBill: (billId, input) => {
+        const s = get()
+        const existing = s.bills.find((b) => b.id === billId)
+        if (!existing) throw new Error('Invoice not found')
+        const trimmedCustomer = input.customer?.trim() || undefined
+        if (input.payMethod === 'credit' && !trimmedCustomer) {
+          throw new Error('Credit sales need a customer name.')
+        }
+        const { subtotal, discountValue, discountAmount, total } = invoiceTotals(
+          input.items,
+          input.discountType,
+          input.discountValue,
+        )
+        const received = input.invoice?.received ?? (input.payMethod === 'credit' ? 0 : total)
+        const owed = Math.max(0, Math.round((total - received) * 100) / 100)
+
+        let customerRef: { id: string; phone?: string } | undefined = input.customerId
+          ? { id: input.customerId, phone: input.customerPhone }
+          : undefined
+        if (trimmedCustomer && input.payMethod === 'credit' && !customerRef) {
+          const c = get().ensureCustomer(trimmedCustomer, input.customerPhone)
+          customerRef = { id: c.id, phone: c.phone }
+        }
+
+        const updated: Bill = {
+          ...existing,
+          invoice: input.invoice,
+          customerId: customerRef?.id,
+          customerPhone: customerRef?.phone,
+          customer: trimmedCustomer,
+          items: input.items.map((l) => ({
+            code: l.code,
+            name: l.name,
+            qty: l.qty,
+            unit: l.unit,
+            price: l.price,
+            amount: calcAmount(l),
+            discount: lineDiscount(l),
+          } as Bill['items'][number] & { discount: number })),
+          subtotal,
+          discountType: input.discountType,
+          discountValue,
+          discountAmount,
+          total,
+          payMethod: input.payMethod,
+        }
+
+        // Replace the invoice in place and drop its old linked ledger credit row.
+        const at = new Date().toISOString()
+        const nextBills: Bill[] = []
+        for (const b of s.bills) {
+          if (b.id === billId) { nextBills.push(updated); continue }
+          const rec = b.record ?? b.items[0]?.record
+          if (rec?.type === 'ledger' && rec.ledger.entryKind === 'credit' &&
+            (rec.ledger.billId ? rec.ledger.billId === existing.id : rec.ledger.billNo === existing.no)) {
+            continue
+          }
+          nextBills.push(b)
+        }
+
+        if (input.payMethod === 'credit' && customerRef?.id && owed > 0) {
+          const ledgerRow = recordBill('ledger', ledgerEntryRecord({
+            entryKind: 'credit',
+            customerId: customerRef.id,
+            customerName: trimmedCustomer || customerRef.id,
+            phone: customerRef.phone,
+            amount: owed,
+            note: `Bill #${existing.no}`,
+            billNo: existing.no,
+            billId: existing.id,
+          }, at), owed, trimmedCustomer || 'Customer', at)
+          nextBills.unshift(ledgerRow)
+        }
+
+        set({ bills: nextBills })
+        return updated
       },
 
       addLedgerEntry: ({ customerId, customerName, phone, kind, amount, note }) => {

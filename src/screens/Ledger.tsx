@@ -35,7 +35,7 @@ export default function Ledger() {
   const addPurchaseRecord = useStore((s) => s.addPurchaseRecord)
   const deleteCustomer = useStore((s) => s.deleteCustomer)
 
-  const [sub, setSub] = useState<SubTab>('customers')
+  const [sub] = useState<SubTab>('customers')
   const [query, setQuery] = useState('')
   const customers = useMemo(() => customersFromBills(bills), [bills])
   const purchases = useMemo(() => latestPurchases(bills), [bills])
@@ -250,22 +250,6 @@ export default function Ledger() {
             ×
           </button>
         )}
-      </div>
-
-      {/* sub tabs */}
-      <div className="grid grid-cols-2 gap-2 mb-4">
-        {(['customers', 'items'] as const).map((k) => (
-          <button
-            key={k}
-            type="button"
-            onClick={() => setSub(k)}
-            className={`py-2.5 rounded-2xl text-sm font-bold cursor-pointer transition-all ${
-              sub === k ? 'bg-secondary text-white shadow-md' : 'bg-card border border-border text-muted-foreground'
-            }`}
-          >
-            {k === 'customers' ? t('customers') : t('purchaseItems')}
-          </button>
-        ))}
       </div>
 
       {sub === 'customers' && (

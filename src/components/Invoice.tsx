@@ -25,19 +25,19 @@ export default function Invoice({ bill, settings }: { bill: Bill; settings: Sett
     </header>
     <div className="invoice-pair"><span>{label('Inv Date', 'تاریخ')}: {new Date(bill.date).toLocaleDateString('en-GB')}</span><b>{label('Inv #', 'انوائس نمبر')} {bill.no}</b></div>
     <div>{label('Customer', 'گاہک')}: {bill.customer}</div>
-    <div>{label('Courier', 'کوریئر')}: {details?.courier}</div>
     <table><thead><tr>{[label('#','#'), label('Item Details','تفصیل'), label('Qty','تعداد'), label('Price','قیمت'), label('Dis.','رعایت'), label('Amount','رقم')].map(v => <th key={v}>{v}</th>)}</tr></thead>
       <tbody>{bill.items.map((item, i) => <tr key={i}><td>{i + 1}</td><td>{item.name}</td><td>{num(item.qty)}{item.unit !== 'piece' && ' ' + unitLabel(item.unit, settings.language)}</td><td>{num(item.price)}</td><td>{num(lineDiscount(item))}</td><td>{num(item.amount)}</td></tr>)}</tbody>
     </table>
     <div className="invoice-summary"><div>{label('Total Quantity','کل تعداد')}<br/><b>{num(bill.items.reduce((sum, item) => sum + item.qty, 0))}</b></div>
       <dl>{[
-        [label('Total Amount','کل رقم'), bill.subtotal],
-        ...(bill.discountAmount ? [[label('Discount','رعایت'), bill.discountAmount] as const] : []),
-        [label('Invoice Value','انوائس کی رقم'), bill.total],
-        [label('Received','وصول شدہ'), received],
-        [label('Invoice Balance','انوائس بقایا'), balance],
-        [label('Prev Balance','پچھلا بقایا'), previous],
-        [label('Current Balance','موجودہ بقایا'), balance + previous],
+        ...(bill.discountAmount ? [
+          [label('Subtotal', 'کل'), bill.subtotal] as const,
+          [label('Discount', 'رعایت'), bill.discountAmount] as const,
+        ] : []),
+        [label('Total Amount', 'کل رقم'), bill.total],
+        [label('Received Amount', 'وصول شدہ رقم'), received],
+        [label('Previous Balance', 'پچھلا بقایا'), previous],
+        [label('Current Balance', 'موجودہ بقایا'), balance + previous],
       ].map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{num(Number(value))}</dd></div>)}</dl>
     </div>
     <p>{label('Remarks','ریمارکس')}: {details?.remarks}</p>

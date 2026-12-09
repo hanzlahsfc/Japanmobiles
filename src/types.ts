@@ -43,6 +43,7 @@ export interface LedgerEntry {
   amount: number
   note?: string
   billNo?: number // sale bill this entry was generated from
+  billId?: string // sale bill id (so editing the invoice can re-link its credit row)
   deviceId: string
   deviceName: string
   at: string // ISO timestamp
