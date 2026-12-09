@@ -5,7 +5,7 @@ import { useLang } from '../useLang'
 import { toast } from '../lib/toast'
 import { fmt, formatBillDate } from '../lib/bill'
 import { customersFromBills, entriesFor, latestPurchases, balanceFor } from '../lib/records'
-import { contactsSupported, pickContacts, type PickedContact } from '../lib/contacts'
+import { contactErrorMessage, contactPickerNote, contactsSupported, pickContacts, type PickedContact } from '../lib/contacts'
 import { getDevice } from '../lib/device'
 import { randomBarcode } from '../lib/labels'
 import { renderTag } from '../lib/tag'
@@ -53,7 +53,7 @@ export default function Ledger() {
   const [showAddCustomer, setShowAddCustomer] = useState(false)
   const [manualName, setManualName] = useState('')
   const [manualPhone, setManualPhone] = useState('')
-  const [contactMsg, setContactMsg] = useState('')
+  const [contactMsg, setContactMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
 
   // entry form state: which customer + kind
   const [entryFor, setEntryFor] = useState<CustomerInfo | null>(null)
@@ -87,11 +87,15 @@ export default function Ledger() {
   const deviceName = getDevice().name || t('thisDevice')
 
   const pickFromContacts = async () => {
-    setContactMsg('')
+    setContactMsg(null)
+    if (!contactsSupported()) {
+      setContactMsg({ kind: 'err', text: contactPickerNote(ur) })
+      return
+    }
     try {
       const picked: PickedContact[] = await pickContacts()
       if (!picked.length) {
-        setContactMsg(ur ? 'کوئی رابطہ منتخب نہیں ہوا' : 'No contact selected')
+        setContactMsg({ kind: 'err', text: ur ? 'کوئی رابطہ منتخب نہیں ہوا' : 'No contact selected' })
         return
       }
       for (const c of picked) {
@@ -99,8 +103,14 @@ export default function Ledger() {
         ensureCustomer(name, c.phone || undefined)
       }
       setShowAddCustomer(false)
+      setContactMsg({
+        kind: 'ok',
+        text: ur
+          ? `${picked.length} رابطے شامل ہو گئے۔`
+          : `${picked.length} contact${picked.length === 1 ? '' : 's'} added.`,
+      })
     } catch (err) {
-      setContactMsg(err instanceof Error ? err.message : String(err))
+      setContactMsg({ kind: 'err', text: contactErrorMessage(err, ur) })
     }
   }
 
@@ -260,22 +270,19 @@ export default function Ledger() {
 
           {showAddCustomer && (
             <div className="card-ios p-4 mb-4 grid gap-3">
-              {contactsSupported() && (
-                <button type="button" onClick={() => void pickFromContacts()} className={btnPrimary + ' py-3'}>
-                  {ur ? 'فون کے رابطے سے منتخب کریں' : 'Pick from phone contacts'}
-                </button>
-              )}
-              {!contactsSupported() && (
-                <p className="text-xs text-muted-foreground">
-                  {ur ? 'اس براؤزر پر رابطوں کی فہرست دستیاب نہیں — نیچے نام اور نمبر درج کریں۔' : 'Contact list is not available in this browser — enter name and number below.'}
-                </p>
-              )}
+              <button type="button" onClick={() => void pickFromContacts()} className={btnPrimary + ' py-3'}>
+                {ur ? 'فون کے رابطے سے منتخب کریں' : 'Pick from phone contacts'}
+              </button>
               <form onSubmit={addManualCustomer} className="grid gap-2">
                 <input className={field} placeholder={t('name')} value={manualName} onChange={(e) => setManualName(e.target.value)} required />
                 <input className={field} placeholder={ur ? 'موبائل نمبر' : 'Mobile number'} value={manualPhone} onChange={(e) => setManualPhone(e.target.value)} />
                 <button className={btnPrimary}>{t('save')}</button>
               </form>
-              {contactMsg && <p role="alert" className="text-xs text-destructive">{contactMsg}</p>}
+              {contactMsg && (
+                <p role="status" className={`text-xs ${contactMsg.kind === 'ok' ? 'text-primary' : 'text-destructive'}`}>
+                  {contactMsg.text}
+                </p>
+              )}
             </div>
           )}
 

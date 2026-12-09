@@ -3,7 +3,7 @@ import { invoiceTotals, lineAmount, useStore } from '../store'
 import { useLang } from '../useLang'
 import { fmt, formatBillDate } from '../lib/bill'
 import { customersFromBills, findCustomerInfo, isSaleBill } from '../lib/records'
-import { contactsSupported, pickContacts } from '../lib/contacts'
+import { contactErrorMessage, contactPickerNote, contactsSupported, pickContacts } from '../lib/contacts'
 import ReceiptModal from '../components/ReceiptModal'
 import type { Bill, CartLine } from '../types'
 
@@ -34,7 +34,7 @@ export default function Receipts({ original, onDone }: { original?: Bill; onDone
   const [customer, setCustomer] = useState(original?.customer ?? '')
   const [customerId, setCustomerId] = useState(original?.customerId ?? '')
   const [customerPhone, setCustomerPhone] = useState(original?.customerPhone ?? '')
-  const [contactMsg, setContactMsg] = useState('')
+  const [contactMsg, setContactMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
   const bills = useStore(s => s.bills)
   const billSeq = useStore(s => s.billSeq)
   const customerList = useMemo(() => customersFromBills(bills), [bills])
@@ -64,18 +64,29 @@ export default function Receipts({ original, onDone }: { original?: Bill; onDone
   const ur = lang === 'ur'
   const field = 'block mt-1 w-full border border-border rounded-xl bg-card px-3 py-2'
   const pickContact = async () => {
-    setContactMsg('')
+    setContactMsg(null)
+    if (!contactsSupported()) {
+      setContactMsg({ kind: 'err', text: contactPickerNote(ur) })
+      return
+    }
     try {
       const picked = await pickContacts()
       const c = picked[0]
-      if (!c) { setContactMsg(ur ? 'کوئی رابطہ منتخب نہیں ہوا' : 'No contact selected'); return }
+      if (!c) {
+        setContactMsg({ kind: 'err', text: ur ? 'کوئی رابطہ منتخب نہیں ہوا' : 'No contact selected' })
+        return
+      }
       const name = c.name || c.phone || ''
       const existing = findCustomerInfo(bills, name, c.phone || undefined)
       setCustomer(existing?.name ?? name)
       setCustomerId(existing?.id ?? '')
       setCustomerPhone(existing?.phone ?? c.phone ?? '')
+      setContactMsg({
+        kind: 'ok',
+        text: ur ? `${name} رابطوں سے منتخب ہو گیا۔` : `${name} selected from contacts.`,
+      })
     } catch (err) {
-      setContactMsg(err instanceof Error ? err.message : String(err))
+      setContactMsg({ kind: 'err', text: contactErrorMessage(err, ur) })
     }
   }
 
@@ -100,7 +111,7 @@ export default function Receipts({ original, onDone }: { original?: Bill; onDone
     setPrevious(bill.invoice?.previousBalance !== undefined ? String(bill.invoice.previousBalance) : '')
     setBill(null)
     setViewBill(null)
-    setContactMsg('')
+    setContactMsg(null)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
@@ -111,7 +122,7 @@ export default function Receipts({ original, onDone }: { original?: Bill; onDone
     setMethod('cash')
     setBillNo(String(useStore.getState().billSeq))
     setRemarks(''); setReceived(''); setPrevious('')
-    setContactMsg('')
+    setContactMsg(null)
   }
   const updateLineDiscount = (line: CartLine, value: number) => {
     const discount = Number.isFinite(value) ? Math.max(0, Math.round(value * 100) / 100) : 0
@@ -187,12 +198,14 @@ export default function Receipts({ original, onDone }: { original?: Bill; onDone
           {customerList.map(c => <option key={c.id} value={c.name} />)}
         </datalist>
       </label>
-      {contactsSupported() && (
-        <button type="button" onClick={() => void pickContact()} className="rounded-xl border border-border py-2 text-xs font-bold text-primary">
-          {ur ? 'فون کے رابطے سے گاہک منتخب کریں' : 'Pick customer from phone contacts'}
-        </button>
+      <button type="button" onClick={() => void pickContact()} className="rounded-xl border border-border py-2 text-xs font-bold text-primary">
+        {ur ? 'فون کے رابطے سے گاہک منتخب کریں' : 'Pick customer from phone contacts'}
+      </button>
+      {contactMsg && (
+        <p role="status" className={`text-xs ${contactMsg.kind === 'ok' ? 'text-primary' : 'text-destructive'}`}>
+          {contactMsg.text}
+        </p>
       )}
-      {contactMsg && <p role="alert" className="text-xs text-destructive">{contactMsg}</p>}
     </div>
     <form onSubmit={addLine} className="card-ios p-4 grid gap-3">
       <label>{t('name')}<input className={field} value={name} onChange={e => setName(e.target.value)} required /></label>
@@ -238,7 +251,7 @@ export default function Receipts({ original, onDone }: { original?: Bill; onDone
         if (!lines.length) return
         // credit sales need a ledger customer — refuse to save without one
         if (method === 'credit' && !customer.trim()) {
-          setContactMsg(t('creditNeedsCustomer'))
+          setContactMsg({ kind: 'err', text: t('creditNeedsCustomer') })
           return
         }
         const details = { remarks, preparedBy: userName, received: received === '' ? (method === 'credit' ? 0 : totals.total) : Number(received), previousBalance: Number(previous) }
@@ -258,13 +271,13 @@ export default function Receipts({ original, onDone }: { original?: Bill; onDone
           setCopy([])
           setCustomer(''); setCustomerId(''); setCustomerPhone('')
           setRemarks(''); setReceived(''); setPrevious('')
-          setContactMsg('')
+          setContactMsg(null)
           setBillNo(String(useStore.getState().billSeq))
           return
         }
         const chosenNo = Number(billNo)
         if (!Number.isInteger(chosenNo) || chosenNo < 1) {
-          setContactMsg(ur ? 'انوائس نمبر ایک مثبت عدد ہونا چاہیے' : 'Invoice number must be a positive whole number')
+          setContactMsg({ kind: 'err', text: ur ? 'انوائس نمبر ایک مثبت عدد ہونا چاہیے' : 'Invoice number must be a positive whole number' })
           return
         }
         // Duplicate invoice numbers are allowed, but only after an explicit confirmation.
@@ -274,7 +287,7 @@ export default function Receipts({ original, onDone }: { original?: Bill; onDone
             : `Invoice number ${chosenNo} already exists. Create another bill with the same number?`
           if (!confirm(warning)) return
         }
-        setContactMsg('')
+        setContactMsg(null)
         // reuse picked id or create/match one
         let customerRef: { id: string; phone?: string } | undefined = customerId ? { id: customerId, phone: customerPhone || undefined } : undefined
         if (method === 'credit' && customer.trim()) {

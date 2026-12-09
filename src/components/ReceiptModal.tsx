@@ -59,6 +59,8 @@ export default function ReceiptModal({
       } catch (err) {
         // BLE unavailable or connect failed — fall back to the system print screen
         console.warn('BLE connect failed, using browser print', err)
+        const detail = err instanceof Error && err.message ? ` (${err.message})` : ''
+        setPrintNote({ billId: bill.id, kind: 'err', text: t('printFallback') + detail })
         toast(t('printFallback'))
         browserPrint()
         return
@@ -77,8 +79,14 @@ export default function ReceiptModal({
         return
       } catch (err) {
         console.warn('Thermal print failed, using browser print', err)
+        const detail = err instanceof Error && err.message ? ` (${err.message})` : ''
+        setPrintNote({ billId: bill.id, kind: 'err', text: t('printFallback') + detail })
         toast(t('printFallback'))
       }
+    } else if (isIOS() && !btSupported) {
+      // Safari/Chrome on iPhone have no Web Bluetooth; explain instead of
+      // silently opening the system print dialog.
+      setPrintNote({ billId: bill.id, kind: 'err', text: t('iosBtPrint') })
     }
     browserPrint()
   }

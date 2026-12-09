@@ -35,15 +35,18 @@ export async function connectBluetoothPrinter(): Promise<void> {
 export const connectAndroidBluetoothPrinter = connectBluetoothPrinter
 
 function transportFor(kind: 'receipt' | 'label', s: Settings): '' | 'usb' | 'bt' {
-  // A connected Speed-X is the label printer — don't also use it for receipts.
-  const usb = printerConnected() && (kind !== 'receipt' || s.labelOutput !== 'speedx-usb')
-  const bt = btConnected() && (kind !== 'receipt' || s.labelOutput !== 'speedx-ble')
+  // One printer is usually connected at a time. Receipts must be able to use
+  // the same Speed-X that prints labels — previously a connected BLE/USB
+  // printer was excluded for receipts whenever labelOutput was set to a
+  // speedx-* mode, which silently forced receipts to the system dialog.
+  const usb = printerConnected()
+  const bt = btConnected()
   const t = kind === 'receipt' ? s.receiptTransport : s.labelTransport
   if (t === 'usb' && usb) return 'usb'
   if (t === 'bt' && bt) return 'bt'
   // fallback: whichever is connected
-  if (usb) return 'usb'
   if (bt) return 'bt'
+  if (usb) return 'usb'
   return ''
 }
 

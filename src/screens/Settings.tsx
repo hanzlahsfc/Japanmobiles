@@ -629,7 +629,7 @@ export default function SettingsScreen() {
           ) : (
             <p className="text-sm text-muted-foreground bg-muted rounded-xl p-3">{t('btUnsupported')}</p>
           )}
-          {btName && output !== 'speedx-ble' && (
+          {btName && (
             <button
               type="button"
               disabled={printerBusy}
@@ -718,7 +718,7 @@ export default function SettingsScreen() {
       </section>
 
       <p className="text-center text-[11px] text-muted-foreground/70 pb-6 select-none" aria-label="App version">
-        V2.2.17
+        V2.2.18
       </p>
     </div>
   )
