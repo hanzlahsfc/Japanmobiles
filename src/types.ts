@@ -12,6 +12,10 @@ export interface Product {
   warranty?: string
   warrantyEnd?: string
   labelSettings?: Pick<Settings, 'labelSize' | 'labelShowPrice' | 'tagTemplate'>
+  // Purchase details — shown in item details only, never printed on the label.
+  dealer?: string
+  purchaseDate?: string // YYYY-MM-DD
+  purchaseRate?: number // per unit, PKR
 }
 
 export interface CartLine {
@@ -87,6 +91,9 @@ export interface BarcodeLogEntry {
   warrantyEnd?: string
   labelSettings?: Pick<Settings, 'labelSize' | 'labelShowPrice' | 'tagTemplate'>
   letterCode?: string
+  dealer?: string
+  purchaseDate?: string
+  purchaseRate?: number
   id: string
   name: string
   barcode: string

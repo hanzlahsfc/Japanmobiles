@@ -13,6 +13,12 @@ const PAGE_SIZE = 30
 const matchesQuery = (q: string, ...parts: (string | number | null | undefined)[]) =>
   parts.some((part) => part != null && String(part).toLowerCase().includes(q))
 
+const purchaseDateLabel = (value?: string) => {
+  if (!value) return ''
+  const date = new Date(value + 'T00:00:00')
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString('en-GB')
+}
+
 export default function History({ openReceipt }: { openReceipt: () => void }) {
   const { t, lang } = useLang()
   const bills = useStore((s) => s.bills)
@@ -196,6 +202,15 @@ export default function History({ openReceipt }: { openReceipt: () => void }) {
                   <div className="text-xs text-muted-foreground">
                     {e.barcode}{e.letterCode && e.letterCode !== e.barcode ? ` · ${e.letterCode}` : ''} · Rs {e.price}/{unitLabel(e.unit, lang)} · {formatBillDate(e.at)}
                   </div>
+                  {(e.dealer || e.purchaseDate || e.purchaseRate !== undefined) && (
+                    <div className="mt-0.5 text-[11px] text-muted-foreground/90 break-words">
+                      {[
+                        e.dealer ? `${ur ? 'ڈیلر' : 'Dealer'}: ${e.dealer}` : '',
+                        e.purchaseDate ? `${ur ? 'خریداری' : 'Purchased'}: ${purchaseDateLabel(e.purchaseDate)}` : '',
+                        e.purchaseRate !== undefined ? `${ur ? 'ریٹ' : 'Rate'}: Rs ${e.purchaseRate.toLocaleString('en-PK')}` : '',
+                      ].filter(Boolean).join(' · ')}
+                    </div>
+                  )}
                   <div className="mt-2 flex flex-wrap gap-2">
                     <button className={actions} onClick={() => setReuseLabel(e)}>{ur ? 'دوبارہ استعمال / پرنٹ' : 'Reuse / print label'}</button>
                     <button className={actions} onClick={() => { addLine(e.name, e.unit, e.price, 1, e.barcode); openReceipt() }}>{ur ? 'رسید میں شامل کریں' : 'Add to receipt'}</button>

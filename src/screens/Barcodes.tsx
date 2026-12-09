@@ -22,6 +22,9 @@ type LabelRecord = {
   warranty?: string
   warrantyEnd?: string
   labelSettings?: LabelSettings
+  dealer?: string
+  purchaseDate?: string
+  purchaseRate?: number
   at?: string
 }
 type LabelState = { canvas: HTMLCanvasElement; image: string; product: TagProduct; labelSettings?: LabelSettings }
@@ -30,6 +33,8 @@ type SelectItem = { key: string; item: LabelItem }
 
 /** Old records stored "Warranty" / "Warranty:" only as the on/off marker. */
 const isWarrantyMarker = (value: string | undefined) => /^warranty:?$/i.test((value ?? '').trim())
+
+const todayISO = () => new Date().toISOString().slice(0, 10)
 
 /**
  * Print-copies field. Tapping it selects the current value so a new number
@@ -99,6 +104,11 @@ export default function Barcodes({ original }: { original?: BarcodeLogEntry }) {
   const [price, setPrice] = useState(original ? String(original.price) : '')
   const [barcode, setBarcode] = useState(original?.barcode ?? '')
   const [letterCode, setLetterCode] = useState(original?.letterCode ?? '')
+  const [dealer, setDealer] = useState(original?.dealer ?? '')
+  const [purchaseDate, setPurchaseDate] = useState(() => original?.purchaseDate ?? todayISO())
+  const [purchaseRate, setPurchaseRate] = useState(
+    original?.purchaseRate !== undefined ? String(original.purchaseRate) : '',
+  )
   const labelSettings = { ...settings, ...selected?.labelSettings }
   // Old labels stored their warranty text in the template; turn the toggle on
   // when editing any record that already had warranty text or an end date.
@@ -122,6 +132,19 @@ export default function Barcodes({ original }: { original?: BarcodeLogEntry }) {
   const ur = lang === 'ur'
   const isEditing = !!selected?.id && products.some(p => p.id === selected.id)
   const field = 'mt-1 w-full rounded-xl border border-border bg-card px-3 py-2'
+  const prettyPurchaseDate = (value?: string) => {
+    if (!value) return ''
+    const date = new Date(value + 'T00:00:00')
+    return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString('en-GB')
+  }
+  /** Dealer / purchase date / purchase rate — details only, never printed. */
+  const purchaseDetails = (item: { dealer?: string; purchaseDate?: string; purchaseRate?: number }) => {
+    const parts: string[] = []
+    if (item.dealer) parts.push(`${ur ? 'ڈیلر' : 'Dealer'}: ${item.dealer}`)
+    if (item.purchaseDate) parts.push(`${ur ? 'خریداری' : 'Purchased'}: ${prettyPurchaseDate(item.purchaseDate)}`)
+    if (item.purchaseRate !== undefined) parts.push(`${ur ? 'ریٹ' : 'Rate'}: ${settings.currency} ${item.purchaseRate.toLocaleString('en-PK')}`)
+    return parts.join(' · ')
+  }
   const buildSnapshot = (): LabelSettings => {
     const template = labelSettings.tagTemplate
     const warrantyText = customWarranty.trim()
@@ -135,6 +158,7 @@ export default function Barcodes({ original }: { original?: BarcodeLogEntry }) {
   const formProduct = (fallbackBarcode?: string) => {
     const code = barcode.trim() || fallbackBarcode || randomBarcode()
     const warrantyText = customWarranty.trim()
+    const rate = Number(purchaseRate)
     return {
       name: name.trim(),
       price: Number(price),
@@ -142,6 +166,11 @@ export default function Barcodes({ original }: { original?: BarcodeLogEntry }) {
       letterCode: letterCode.trim() || undefined,
       warranty: warrantyOn ? (warrantyText || 'Warranty') : '',
       warrantyEnd: undefined,
+      // Purchase details are shown in item details only — the label template
+      // never reads them, so they cannot leak onto the printed label.
+      dealer: dealer.trim() || undefined,
+      purchaseDate: purchaseDate || undefined,
+      purchaseRate: purchaseRate.trim() !== '' && Number.isFinite(rate) ? rate : undefined,
     }
   }
   const generate = (event: FormEvent) => {
@@ -164,6 +193,9 @@ export default function Barcodes({ original }: { original?: BarcodeLogEntry }) {
     setPrice(String(entry.price))
     setBarcode(entry.barcode)
     setLetterCode(entry.letterCode ?? '')
+    setDealer(entry.dealer ?? '')
+    setPurchaseDate(entry.purchaseDate ?? todayISO())
+    setPurchaseRate(entry.purchaseRate !== undefined ? String(entry.purchaseRate) : '')
     const saved = tagElement({ ...settings, ...entry.labelSettings }.tagTemplate ?? {}, 'warranty').text.trim()
     setWarrantyOn(!!entry.warrantyEnd?.trim() || !!saved || !!(entry.warranty ?? '').trim())
     const entryWarranty = (entry.warranty ?? '').trim()
@@ -184,6 +216,9 @@ export default function Barcodes({ original }: { original?: BarcodeLogEntry }) {
       warranty: product.warranty,
       warrantyEnd: product.warrantyEnd,
       labelSettings: product.labelSettings,
+      dealer: product.dealer,
+      purchaseDate: product.purchaseDate,
+      purchaseRate: product.purchaseRate,
     })
     // The form lives below the saved list, so bring it into view after Edit
     // and put the cursor in the first field.
@@ -200,6 +235,9 @@ export default function Barcodes({ original }: { original?: BarcodeLogEntry }) {
     setPrice('')
     setBarcode('')
     setLetterCode('')
+    setDealer('')
+    setPurchaseDate(todayISO())
+    setPurchaseRate('')
     setWarrantyOn(false)
     setCustomWarranty('')
     setLabel(null)
@@ -408,6 +446,9 @@ export default function Barcodes({ original }: { original?: BarcodeLogEntry }) {
               <div className="flex-1 min-w-0">
                 <div className="font-semibold text-sm truncate">{item.name}</div>
                 <div className="text-xs text-muted-foreground">{item.barcode} · {settings.currency} {item.price}</div>
+                {purchaseDetails(item) && (
+                  <div className="mt-0.5 text-[11px] text-muted-foreground/90 break-words">{purchaseDetails(item)}</div>
+                )}
                 {'active' in item && (
                   <div className="mt-2 flex flex-wrap gap-1.5" onClick={e => e.stopPropagation()}>
                     <button
@@ -467,17 +508,20 @@ export default function Barcodes({ original }: { original?: BarcodeLogEntry }) {
                   key={product.id}
                   ref={el => { savedItemRefs.current[product.id] = el }}
                   data-product-id={product.id}
-                  className="card-ios p-3 flex items-start gap-3"
+                  className="card-ios p-3"
                 >
                   <button
                     type="button"
                     onClick={() => loadSaved(product)}
-                    className="flex-1 min-w-0 text-start cursor-pointer"
+                    className="w-full text-start cursor-pointer"
                   >
                     <div className="font-semibold text-sm truncate">{product.name}</div>
                     <div className="text-xs text-muted-foreground">{product.barcode} · {settings.currency} {product.price}</div>
+                    {purchaseDetails(product) && (
+                      <div className="mt-0.5 text-[11px] text-muted-foreground/90 break-words">{purchaseDetails(product)}</div>
+                    )}
                   </button>
-                  <div className="flex flex-wrap items-end gap-1.5">
+                  <div className="mt-2 flex flex-wrap items-end gap-1.5">
                     <label className="grid gap-1 text-[11px] font-semibold text-muted-foreground">
                       {t('qty')}
                       <CopiesInput
@@ -557,6 +601,22 @@ export default function Barcodes({ original }: { original?: BarcodeLogEntry }) {
       )}
       <label>{t('name')}<input required ref={nameRef} className={field} value={name} onChange={e => setName(e.target.value)} /></label>
       <label>{t('price')} ({settings.currency})<input required className={field} type="number" min="0" step="0.01" value={price} onChange={e => setPrice(e.target.value)} /></label>
+      <div className="rounded-xl border border-border bg-muted/50 p-3 grid gap-3">
+        <div className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+          {ur ? 'خریداری کی تفصیل — لیبل پر نہیں چھپے گی' : 'Purchase details — not printed on the label'}
+        </div>
+        <label>{ur ? 'ڈیلر' : 'Dealer'}
+          <input className={field} dir="auto" value={dealer} placeholder={ur ? 'ڈیلر کا نام' : 'Dealer name'} onChange={e => setDealer(e.target.value)} />
+        </label>
+        <div className="grid grid-cols-1 gap-3">
+          <label>{ur ? 'خریداری کی تاریخ' : 'Purchase date'}
+            <input className={field} type="date" value={purchaseDate} onChange={e => setPurchaseDate(e.target.value)} />
+          </label>
+          <label>{ur ? 'خریداری ریٹ' : 'Purchase rate'} ({settings.currency})
+            <input className={field} type="number" min="0" step="0.01" value={purchaseRate} placeholder="0" onChange={e => setPurchaseRate(e.target.value)} />
+          </label>
+        </div>
+      </div>
       <label>{t('barcode')}<input className={field} value={barcode} placeholder={ur ? 'خودکار کوڈ کے لیے خالی چھوڑیں' : 'Leave blank to generate a code'} onChange={e => setBarcode(e.target.value)} /></label>
       <label>{ur ? 'بارکوڈ کے نیچے حروف' : 'Letters under barcode'}
         <input className={field} dir="auto" value={letterCode} placeholder="UCFF ( ZHFF )" onChange={e => setLetterCode(e.target.value)} />
