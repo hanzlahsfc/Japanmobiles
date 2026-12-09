@@ -47,6 +47,8 @@ interface State {
   checkout: (payMethod: Bill['payMethod'], discountType: Bill['discountType'], discountValue: number, customer?: string, invoice?: Bill['invoice'], draft?: CartLine[], customerRef?: { id: string; phone?: string }, options?: { postLedger?: boolean; billNo?: number }) => Bill
   addLedgerEntry: (input: { customerId: string; customerName: string; phone?: string; kind: 'credit' | 'payment'; amount: number; note?: string }) => void
   ensureCustomer: (name: string, phone?: string) => { id: string; name: string; phone?: string }
+  /** Remove a customer and all their ledger entries (credit, payments, notes). */
+  deleteCustomer: (customerId: string) => void
   addPurchaseRecord: (input: Omit<PurchaseRecord, 'deviceId' | 'deviceName' | 'at'>) => void
   logBarcodes: (entries: Omit<BarcodeLogEntry, 'id' | 'at'>[]) => void
   updateSettings: (patch: Partial<Settings>) => void
@@ -382,6 +384,14 @@ export const useStore = create<State>()(
         set((s) => ({ bills: [row, ...s.bills] }))
         return { id, name: trimmed, phone: phone?.trim() || undefined }
       },
+
+      deleteCustomer: (customerId) =>
+        set((s) => ({
+          bills: s.bills.filter((b) => {
+            const record = b.record ?? b.items[0]?.record
+            return !(record?.type === 'ledger' && record.ledger.customerId === customerId)
+          }),
+        })),
 
       addPurchaseRecord: (input) => {
         const at = new Date().toISOString()

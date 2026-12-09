@@ -33,6 +33,7 @@ export default function Ledger() {
   const ensureCustomer = useStore((s) => s.ensureCustomer)
   const addLedgerEntry = useStore((s) => s.addLedgerEntry)
   const addPurchaseRecord = useStore((s) => s.addPurchaseRecord)
+  const deleteCustomer = useStore((s) => s.deleteCustomer)
 
   const [sub, setSub] = useState<SubTab>('customers')
   const [query, setQuery] = useState('')
@@ -125,6 +126,17 @@ export default function Ledger() {
   }
 
   const balanceOf = (c: CustomerInfo) => balanceFor(bills, c.id)
+
+  const removeCustomer = (c: CustomerInfo) => {
+    const ok = window.confirm(ur
+      ? `"${c.name}" کو حذف کریں؟ اس گاہک کی تمام لیجر انٹریاں (ادھار اور ادائیگیاں) حذف ہو جائیں گی۔`
+      : `Delete "${c.name}"? All ledger entries (credit and payments) for this customer will be removed.`)
+    if (!ok) return
+    deleteCustomer(c.id)
+    if (reminderFor?.id === c.id) setReminderFor(null)
+    if (entryFor?.id === c.id) setEntryFor(null)
+    if (openEntries === c.id) setOpenEntries(null)
+  }
 
   const resetPurchase = () => {
     setPName(''); setPPrice(''); setPBarcode(''); setPLetter(''); setPWarrantyOn(false)
@@ -299,6 +311,15 @@ export default function Ledger() {
                         {c.phone || '—'} · <b className={bal > 0 ? 'text-destructive' : bal < 0 ? 'text-positive' : 'text-muted-foreground'}>{bal > 0 ? t('reminderDue') : bal < 0 ? t('reminderAdvance') : t('reminderClear')}{bal !== 0 ? `: ${fmt(Math.abs(bal), settings.currency)}` : ''}</b>
                       </div>
                     </div>
+                    {bal === 0 && (
+                      <button
+                        type="button"
+                        onClick={() => removeCustomer(c)}
+                        className="shrink-0 rounded-xl border border-destructive/40 px-3 py-2 text-xs font-bold text-destructive cursor-pointer"
+                      >
+                        {t('delete')}
+                      </button>
+                    )}
                   </div>
                   <div className="mt-2 flex flex-wrap gap-2">
                     <button className={btnGhost} onClick={() => setReminderFor(c)}>{ur ? 'یاد دہانی' : 'Reminder'}</button>
