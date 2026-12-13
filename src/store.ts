@@ -40,11 +40,11 @@ interface State {
   deleteProduct: (id: string) => void
   findByBarcode: (code: string) => Product | undefined
   addToCart: (p: Product, qty?: number) => void
-  addCustomToCart: (name: string, unit: Unit, price: number, qty?: number, code?: string) => void
+  addCustomToCart: (name: string, unit: Unit, price: number, qty?: number, code?: string, discount?: number) => void
   setQty: (key: string, qty: number) => void
   removeLine: (key: string) => void
   clearCart: () => void
-  checkout: (payMethod: Bill['payMethod'], discountType: Bill['discountType'], discountValue: number, customer?: string, invoice?: Bill['invoice'], draft?: CartLine[], customerRef?: { id: string; phone?: string }, options?: { postLedger?: boolean; billNo?: number }) => Bill
+  checkout: (payMethod: Bill['payMethod'], discountType: Bill['discountType'], discountValue: number, customer?: string, invoice?: Bill['invoice'], draft?: CartLine[], customerRef?: { id: string; phone?: string }, options?: { postLedger?: boolean; billNo?: number; totalOverride?: number }) => Bill
   /** Rewrite an existing sale invoice and re-sync its linked ledger credit. */
   updateSaleBill: (billId: string, input: {
     items: CartLine[]
@@ -55,7 +55,10 @@ interface State {
     payMethod: Bill['payMethod']
     discountType: Bill['discountType']
     discountValue: number
+    totalOverride?: number
   }) => Bill
+  /** Edit a credit/payment ledger entry in place. */
+  updateLedgerEntry: (billId: string, patch: { entryKind?: 'credit' | 'payment'; amount?: number; note?: string }) => void
   addLedgerEntry: (input: { customerId: string; customerName: string; phone?: string; kind: 'credit' | 'payment'; amount: number; note?: string }) => void
   ensureCustomer: (name: string, phone?: string) => { id: string; name: string; phone?: string }
   /** Remove a customer and all their ledger entries (credit, payments, notes). */
@@ -254,7 +257,7 @@ export const useStore = create<State>()(
           }
         }),
 
-      addCustomToCart: (name, unit, price, qty = 1, code) =>
+      addCustomToCart: (name, unit, price, qty = 1, code, discount = 0) =>
         set((s) => ({
           cart: [
             ...s.cart,
@@ -265,6 +268,7 @@ export const useStore = create<State>()(
               unit,
               qty: Math.max(0.01, safeNum(qty, 1)),
               price: Math.max(0, safeNum(price)),
+              ...(discount > 0 ? { discount: Math.max(0, Math.round(discount * 100) / 100) } : {}),
             },
           ],
         })),
@@ -293,7 +297,15 @@ export const useStore = create<State>()(
         }
         const s = get() // read after ensureCustomer so its row isn't dropped
         const lines = draft ?? s.cart
-        const { subtotal, discountValue, discountAmount, total } = invoiceTotals(lines, discountType, rawDiscountValue)
+        const { subtotal, discountValue, discountAmount: computedDiscount, total: computedTotal } = invoiceTotals(lines, discountType, rawDiscountValue)
+        // Optional manual total: keep subtotal − discount = total consistent.
+        let total = computedTotal
+        let discountAmount = computedDiscount
+        const override = options?.totalOverride
+        if (override !== undefined && Number.isFinite(override)) {
+          total = Math.max(0, Math.round(override * 100) / 100)
+          discountAmount = Math.max(0, Math.round((subtotal - total) * 100) / 100)
+        }
         const at = new Date().toISOString()
         // An explicit invoice number (when >= 1) wins; otherwise continue the auto sequence.
         const requestedNo = options?.billNo
@@ -364,11 +376,17 @@ export const useStore = create<State>()(
         if (input.payMethod === 'credit' && !trimmedCustomer) {
           throw new Error('Credit sales need a customer name.')
         }
-        const { subtotal, discountValue, discountAmount, total } = invoiceTotals(
+        const { subtotal, discountValue, discountAmount: computedDiscount, total: computedTotal } = invoiceTotals(
           input.items,
           input.discountType,
           input.discountValue,
         )
+        let total = computedTotal
+        let discountAmount = computedDiscount
+        if (input.totalOverride !== undefined && Number.isFinite(input.totalOverride)) {
+          total = Math.max(0, Math.round(input.totalOverride * 100) / 100)
+          discountAmount = Math.max(0, Math.round((subtotal - total) * 100) / 100)
+        }
         const received = input.invoice?.received ?? (input.payMethod === 'credit' ? 0 : total)
         const owed = Math.max(0, Math.round((total - received) * 100) / 100)
 
@@ -433,6 +451,28 @@ export const useStore = create<State>()(
         set({ bills: nextBills })
         return updated
       },
+
+      updateLedgerEntry: (billId, patch) =>
+        set((s) => ({
+          bills: s.bills.map((b) => {
+            if (b.id !== billId) return b
+            const rec = b.record ?? b.items[0]?.record
+            if (rec?.type !== 'ledger' || rec.ledger.entryKind === 'note') return b
+            const kind = patch.entryKind ?? rec.ledger.entryKind
+            const amount = Math.max(0, Math.round(safeNum(patch.amount ?? rec.ledger.amount) * 100) / 100)
+            const note = patch.note !== undefined ? (patch.note.trim() || undefined) : rec.ledger.note
+            const ledger = { ...rec.ledger, entryKind: kind, amount, note }
+            const record = { ...rec, ledger }
+            const total = amount
+            return {
+              ...b,
+              record,
+              items: b.items.map((it, i) => (i === 0 ? { ...it, amount: total, record } : it)),
+              subtotal: total,
+              total,
+            }
+          }),
+        })),
 
       addLedgerEntry: ({ customerId, customerName, phone, kind, amount, note }) => {
         const at = new Date().toISOString()

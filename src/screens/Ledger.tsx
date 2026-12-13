@@ -5,7 +5,7 @@ import { useLang } from '../useLang'
 import { toast } from '../lib/toast'
 import { fmt, formatBillDate } from '../lib/bill'
 import { customersFromBills, entriesFor, latestPurchases, balanceFor } from '../lib/records'
-import { contactErrorMessage, contactPickerNote, contactsSupported, pickContacts, type PickedContact } from '../lib/contacts'
+import { contactErrorMessage, contactPickerNote, contactsSupported, pickContacts } from '../lib/contacts'
 import { getDevice } from '../lib/device'
 import { randomBarcode } from '../lib/labels'
 import { renderTag } from '../lib/tag'
@@ -34,6 +34,7 @@ export default function Ledger() {
   const addLedgerEntry = useStore((s) => s.addLedgerEntry)
   const addPurchaseRecord = useStore((s) => s.addPurchaseRecord)
   const deleteCustomer = useStore((s) => s.deleteCustomer)
+  const updateLedgerEntry = useStore((s) => s.updateLedgerEntry)
 
   const [sub] = useState<SubTab>('customers')
   const [query, setQuery] = useState('')
@@ -63,6 +64,8 @@ export default function Ledger() {
 
   // expanded entries per customer
   const [openEntries, setOpenEntries] = useState<string | null>(null)
+  // inline editor for one credit/payment ledger entry
+  const [editingEntry, setEditingEntry] = useState<{ billId: string; kind: 'credit' | 'payment'; amount: string; note: string } | null>(null)
 
   // reminder modal
   const [reminderFor, setReminderFor] = useState<CustomerInfo | null>(null)
@@ -93,21 +96,19 @@ export default function Ledger() {
       return
     }
     try {
-      const picked: PickedContact[] = await pickContacts()
-      if (!picked.length) {
-        setContactMsg({ kind: 'err', text: ur ? 'کوئی رابطہ منتخب نہیں ہوا' : 'No contact selected' })
+      const picked = await pickContacts()
+      const c = picked[0]
+      if (!c?.phone) {
+        setContactMsg({ kind: 'err', text: ur ? 'منتخب رابطے میں فون نمبر نہیں ہے۔' : 'The selected contact has no phone number.' })
         return
       }
-      for (const c of picked) {
-        const name = c.name || c.phone || 'Customer'
-        ensureCustomer(name, c.phone || undefined)
-      }
-      setShowAddCustomer(false)
+      // Contacts fill the phone only — the customer name is entered manually.
+      setManualPhone(c.phone)
       setContactMsg({
         kind: 'ok',
         text: ur
-          ? `${picked.length} رابطے شامل ہو گئے۔`
-          : `${picked.length} contact${picked.length === 1 ? '' : 's'} added.`,
+          ? 'فون نمبر بھر دیا گیا۔ گاہک کا نام لکھ کر محفوظ کریں۔'
+          : 'Phone number filled. Enter the customer name and save.',
       })
     } catch (err) {
       setContactMsg({ kind: 'err', text: contactErrorMessage(err, ur) })
@@ -274,7 +275,7 @@ export default function Ledger() {
                 {ur ? 'فون کے رابطے سے منتخب کریں' : 'Pick from phone contacts'}
               </button>
               <form onSubmit={addManualCustomer} className="grid gap-2">
-                <input className={field} placeholder={t('name')} value={manualName} onChange={(e) => setManualName(e.target.value)} required />
+                <input className={field} placeholder={ur ? 'گاہک کا نام' : 'Customer name'} value={manualName} onChange={(e) => setManualName(e.target.value)} required />
                 <input className={field} placeholder={ur ? 'موبائل نمبر' : 'Mobile number'} value={manualPhone} onChange={(e) => setManualPhone(e.target.value)} />
                 <button className={btnPrimary}>{t('save')}</button>
               </form>
@@ -321,22 +322,75 @@ export default function Ledger() {
 
                   {open && (
                     <div className="mt-3 border-t border-border pt-2 space-y-1.5">
-                      {entriesFor(bills, c.id).map(({ bill, entry }) => (
-                        <div key={bill.id} className="flex items-center gap-2 text-xs">
-                          <span className={`w-6 h-6 rounded-lg grid place-items-center font-bold shrink-0 ${entry.entryKind === 'credit' ? 'bg-destructive/10 text-destructive' : entry.entryKind === 'payment' ? 'bg-positive/10 text-positive' : 'bg-muted text-muted-foreground'}`}>
-                            {entry.entryKind === 'credit' ? '+' : entry.entryKind === 'payment' ? '−' : '•'}
-                          </span>
-                          <div className="flex-1 min-w-0">
-                            <div className={`font-semibold truncate ${entry.entryKind === 'credit' ? 'text-destructive' : entry.entryKind === 'payment' ? 'text-positive' : ''}`}>
-                              {entry.entryKind === 'note' ? (ur ? 'گاہک شامل' : 'Customer added') : entryLabel(entry.entryKind, entry.amount)}
-                              {entry.note && entry.entryKind !== 'note' ? ` · ${entry.note}` : ''}
+                      {entriesFor(bills, c.id).map(({ bill, entry }) => {
+                        const editable = entry.entryKind === 'credit' || entry.entryKind === 'payment'
+                        return (
+                          <div key={bill.id} className="text-xs">
+                            <div className="flex items-center gap-2">
+                              <span className={`w-6 h-6 rounded-lg grid place-items-center font-bold shrink-0 ${entry.entryKind === 'credit' ? 'bg-destructive/10 text-destructive' : entry.entryKind === 'payment' ? 'bg-positive/10 text-positive' : 'bg-muted text-muted-foreground'}`}>
+                                {entry.entryKind === 'credit' ? '+' : entry.entryKind === 'payment' ? '−' : '•'}
+                              </span>
+                              <div className="flex-1 min-w-0">
+                                <div className={`font-semibold truncate ${entry.entryKind === 'credit' ? 'text-destructive' : entry.entryKind === 'payment' ? 'text-positive' : ''}`}>
+                                  {entry.entryKind === 'note' ? (ur ? 'گاہک شامل' : 'Customer added') : entryLabel(entry.entryKind, entry.amount)}
+                                  {entry.note && entry.entryKind !== 'note' ? ` · ${entry.note}` : ''}
+                                </div>
+                                <div className="text-muted-foreground">
+                                  {formatBillDate(entry.at)} · {entry.deviceName}
+                                </div>
+                              </div>
+                              {editable && (
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingEntry({ billId: bill.id, kind: entry.entryKind as 'credit' | 'payment', amount: String(entry.amount), note: entry.note ?? '' })}
+                                  className="shrink-0 text-[11px] font-bold text-primary cursor-pointer"
+                                >
+                                  {t('edit')}
+                                </button>
+                              )}
                             </div>
-                            <div className="text-muted-foreground">
-                              {formatBillDate(entry.at)} · {entry.deviceName}
-                            </div>
+                            {editingEntry?.billId === bill.id && (
+                              <form
+                                onSubmit={(e) => {
+                                  e.preventDefault()
+                                  updateLedgerEntry(bill.id, {
+                                    entryKind: editingEntry.kind,
+                                    amount: Number(editingEntry.amount),
+                                    note: editingEntry.note,
+                                  })
+                                  setEditingEntry(null)
+                                }}
+                                className="mt-1.5 flex flex-wrap items-center gap-1.5 rounded-xl border border-border bg-muted/40 p-2"
+                              >
+                                <select
+                                  value={editingEntry.kind}
+                                  onChange={(e) => setEditingEntry({ ...editingEntry, kind: e.target.value as 'credit' | 'payment' })}
+                                  className="rounded-lg border border-border bg-card px-2 py-1 text-[11px] font-semibold"
+                                  aria-label={ur ? 'قسم' : 'Type'}
+                                >
+                                  <option value="credit">{t('entryCredit')}</option>
+                                  <option value="payment">{t('entryPayment')}</option>
+                                </select>
+                                <input
+                                  type="number" min="0.01" step="0.01" required
+                                  value={editingEntry.amount}
+                                  onChange={(e) => setEditingEntry({ ...editingEntry, amount: e.target.value })}
+                                  className="w-20 rounded-lg border border-border bg-card px-2 py-1 text-[11px]"
+                                  aria-label={ur ? 'رقم' : 'Amount'}
+                                />
+                                <input
+                                  value={editingEntry.note}
+                                  onChange={(e) => setEditingEntry({ ...editingEntry, note: e.target.value })}
+                                  placeholder={ur ? 'نوٹ' : 'Note'}
+                                  className="min-w-16 flex-1 rounded-lg border border-border bg-card px-2 py-1 text-[11px]"
+                                />
+                                <button type="submit" className="rounded-lg bg-primary px-2.5 py-1 text-[11px] font-bold text-white">{t('save')}</button>
+                                <button type="button" onClick={() => setEditingEntry(null)} className="rounded-lg border border-border px-2.5 py-1 text-[11px] font-bold">{t('cancel')}</button>
+                              </form>
+                            )}
                           </div>
-                        </div>
-                      ))}
+                        )
+                      })}
                       {entriesFor(bills, c.id).length === 0 && (
                         <p className="text-xs text-muted-foreground py-2">{t('noBills')}</p>
                       )}

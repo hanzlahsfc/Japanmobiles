@@ -14,12 +14,13 @@ export default function Invoice({ bill, settings }: { bill: Bill; settings: Sett
   const previous = details?.previousBalance ?? 0
   const shop = settings.shopName && settings.shopName !== 'My Shop' ? settings.shopName : 'Japan Mobiles & Accessories'
   const japanHeading = /^japan(?: mobiles?(?:\s*&\s*accessories)?)?$/i.test(shop.trim())
+  const shopAddress = settings.address?.trim() || (japanHeading ? 'Sarafa Bazar, Near HBL Bank, Kachehry Road, Mandi Bahauddin.' : '')
   return <article className="invoice-paper" dir={settings.language === 'ur' ? 'rtl' : 'ltr'}>
     <header>
       {settings.receiptShowLogo && settings.shopLogo && <img src={settings.shopLogo} alt="" />}
       <strong className={japanHeading ? 'invoice-japan' : undefined}>{japanHeading ? 'Japan' : shop}</strong>
       {japanHeading && <div>Mobiles &amp; Accessories</div>}
-      {settings.address && <div>{settings.address}</div>}
+      {shopAddress && <div>{shopAddress}</div>}
       {settings.phone && <div>{label('Phone', 'فون')}: {settings.phone}</div>}
       <h2>{label('SALES INVOICE', 'سیلز انوائس')}</h2>
     </header>
