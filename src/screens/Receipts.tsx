@@ -145,6 +145,7 @@ export default function Receipts({ original, onDone }: { original?: Bill; onDone
     setBillNo(String(useStore.getState().billSeq))
     setRemarks(''); setReceived(''); setPrevious('')
     setDiscountType('none'); setDiscountValue('')
+    setDiscount(''); setTotalOverride('')
     setContactMsg(null)
   }
   const updateLine = (line: CartLine, patch: Partial<Pick<CartLine, 'name' | 'price' | 'qty' | 'discount'>>) => {
@@ -310,7 +311,7 @@ export default function Receipts({ original, onDone }: { original?: Bill; onDone
           <span className="font-bold text-destructive">− {fmt(totals.discountAmount, settings.currency)}</span>
         </div>
       )}
-      <strong>{t('total')} · {fmt(totals.total, settings.currency)}</strong>
+      <strong>{t('total')} · {fmt(effectiveTotal, settings.currency)}</strong>
       <label>{ur ? 'انوائس نمبر' : 'Invoice number'}
         <input className={field + (editing ? ' opacity-60' : '')} type="number" min="1" step="1" inputMode="numeric" value={billNo}
           disabled={!!editing}
@@ -343,6 +344,7 @@ export default function Receipts({ original, onDone }: { original?: Bill; onDone
             payMethod: method,
             discountType,
             discountValue: Number(discountValue) || 0,
+            totalOverride: overrideValue,
           })
           setBill(updated)
           setEditing(null)
@@ -350,6 +352,7 @@ export default function Receipts({ original, onDone }: { original?: Bill; onDone
           setCustomer(''); setCustomerId(''); setCustomerPhone('')
           setRemarks(''); setReceived(''); setPrevious('')
           setDiscountType('none'); setDiscountValue('')
+          setDiscount(''); setTotalOverride('')
           setContactMsg(null)
           setBillNo(String(useStore.getState().billSeq))
           return
@@ -373,12 +376,13 @@ export default function Receipts({ original, onDone }: { original?: Bill; onDone
           const c = customerRef ? { id: customerRef.id, phone: customerRef.phone } : ensureCustomer(customer, customerPhone || undefined)
           customerRef = { id: c.id, phone: c.phone }
         }
-        setBill(save(method, discountType, Number(discountValue) || 0, customer, details, original ? copy : undefined, customerRef, { postLedger: !original, billNo: chosenNo }))
+        setBill(save(method, discountType, Number(discountValue) || 0, customer, details, original ? copy : undefined, customerRef, { postLedger: !original, billNo: chosenNo, totalOverride: overrideValue }))
         // Continue from the store's updated next auto number (highest used + 1).
         setBillNo(String(useStore.getState().billSeq))
         setDiscountType('none'); setDiscountValue('')
+        setDiscount(''); setTotalOverride('')
         setCopy([]); setCustomer(''); setCustomerId(''); setCustomerPhone(''); setRemarks(''); setReceived(''); setPrevious('')
-      }}>{editing ? (ur ? 'انوائس اپ ڈیٹ کریں' : 'Update invoice') : t('createReceipt')}</button>
+      }}>{editing ? (ur ? 'انوائس اپ ڈیٹ کریں' : 'Update invoice') : (ur ? 'بل بنائیں' : 'Create Bill')}</button>
     </div>}
     <ReceiptModal bill={bill} settings={settings} onClose={() => { setBill(null); onDone?.() }} closeLabel={t('dismiss')} onEdit={() => { if (bill) startEdit(bill) }} />
     <ReceiptModal bill={viewBill} settings={settings} onClose={() => setViewBill(null)} closeLabel={t('dismiss')} onEdit={() => { if (viewBill) startEdit(viewBill) }} />

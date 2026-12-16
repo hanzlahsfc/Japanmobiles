@@ -61,7 +61,7 @@ export default function ReminderCard({
           </div>
         </div>
 
-        <div className="mt-4 text-sm font-semibold text-gray-800 space-y-1.5">
+        <div className="mt-4 text-sm font-semibold text-black space-y-1.5">
           <div>Date: {dateStr}</div>
           <div>Send by: {shop}</div>
           {bankLine && <div>Bank Account: {bankLine}</div>}

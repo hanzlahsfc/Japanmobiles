@@ -70,16 +70,17 @@ export default function Ledger() {
     }
     try {
       const picked = await pickContacts()
-      if (!picked.length) {
-        setContactMsg({ kind: 'err', text: ur ? 'کوئی رابطہ منتخب نہیں ہوا' : 'No contact selected' })
+      const c = picked[0]
+      if (!c?.phone) {
+        setContactMsg({ kind: 'err', text: ur ? 'منتخب رابطے میں فون نمبر نہیں ہے۔' : 'The selected contact has no phone number.' })
         return
       }
-      for (const c of picked) {
-        const name = c.name || c.phone || 'Customer'
-        ensureCustomer(name, c.phone || undefined)
-      }
-      setShowAddCustomer(false)
-      setContactMsg({ kind: 'ok', text: `${picked.length} ${ur ? 'رابطے شامل ہو گئے' : picked.length === 1 ? 'contact added' : 'contacts added'}.` })
+      // Contacts fill the phone only — the customer name is entered manually.
+      setManualPhone(c.phone)
+      setContactMsg({
+        kind: 'ok',
+        text: ur ? 'فون نمبر بھر دیا گیا۔ گاہک کا نام لکھ کر محفوظ کریں۔' : 'Phone number filled. Enter the customer name and save.',
+      })
     } catch (err) {
       setContactMsg({ kind: 'err', text: contactErrorMessage(err, ur) })
     }
@@ -153,7 +154,7 @@ export default function Ledger() {
             {ur ? 'فون کے رابطے سے منتخب کریں' : 'Pick from phone contacts'}
           </button>
           <form onSubmit={addManualCustomer} className="grid gap-2">
-            <input className="w-full rounded-xl border border-border bg-card px-3 py-2 text-sm" placeholder={t('name')} value={manualName} onChange={(e) => setManualName(e.target.value)} required />
+            <input className="w-full rounded-xl border border-border bg-card px-3 py-2 text-sm" placeholder={ur ? 'گاہک کا نام' : 'Customer name'} value={manualName} onChange={(e) => setManualName(e.target.value)} required />
             <input className={field} placeholder={ur ? 'موبائل نمبر' : 'Mobile number'} value={manualPhone} onChange={(e) => setManualPhone(e.target.value)} />
             <button className={btnPrimary + ' py-2.5'}>{t('save')}</button>
           </form>
