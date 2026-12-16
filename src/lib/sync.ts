@@ -771,13 +771,19 @@ function startAfterHydration() {
   }
 
   // Mobile browsers freeze timers while backgrounded, so a scheduled retry may
-  // never fire. Re-check whenever the app comes back into view.
+  // never fire. Re-check whenever the app comes back into view, and poll while
+  // it stays open so entries created on another phone appear without a reload.
   if (typeof document !== 'undefined') {
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState !== 'visible') return
       if (useStore.getState().demoMode) return
       void (hasPendingWork() ? flushPending() : syncNow())
     })
+    window.setInterval(() => {
+      if (document.visibilityState !== 'visible') return
+      if (useStore.getState().demoMode) return
+      void (hasPendingWork() ? flushPending() : syncNow())
+    }, 60_000)
   }
 
   // Poll the cloud every few seconds so an entry made on one phone shows up

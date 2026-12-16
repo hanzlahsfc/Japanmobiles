@@ -193,6 +193,14 @@ export default function ReminderModal({
               {ur ? 'تصویر محفوظ کریں' : 'Save image'}
             </button>
           )}
+          <a
+            href={'https://wa.me/?text=' + encodeURIComponent(reminderText)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="w-full py-3 rounded-xl border border-border font-semibold text-center"
+          >
+            {ur ? 'واٹس ایپ پر متن بھیجیں' : 'Send text on WhatsApp'}
+          </a>
           {manual && (
             <div className="text-sm" role="status">
               <p className="text-muted-foreground">

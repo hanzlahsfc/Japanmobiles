@@ -32,6 +32,12 @@ export default function Receipts({ original, onDone }: { original?: Bill; onDone
   const [name, setName] = useState('')
   const [price, setPrice] = useState('')
   const [qty, setQty] = useState('1')
+  const [discount, setDiscount] = useState('')
+  const [totalOverride, setTotalOverride] = useState('')
+  const overrideValue = totalOverride.trim() !== '' && Number.isFinite(Number(totalOverride))
+    ? Math.max(0, Number(totalOverride))
+    : undefined
+  const effectiveTotal = overrideValue ?? totals.total
   const [customer, setCustomer] = useState(original?.customer ?? '')
   const [customerId, setCustomerId] = useState(original?.customerId ?? '')
   const [customerPhone, setCustomerPhone] = useState(original?.customerPhone ?? '')
@@ -94,9 +100,20 @@ export default function Receipts({ original, onDone }: { original?: Bill; onDone
   const addLine = (e: FormEvent) => {
     e.preventDefault()
     if (!name.trim()) return
-    if (original || editing) setCopy(list => [...list, { key: crypto.randomUUID(), name: name.trim(), unit: 'piece', price: Number(price), qty: Number(qty) }])
-    else add(name, 'piece', Number(price), Number(qty))
-    setName(''); setPrice(''); setQty('1')
+    const disc = Math.max(0, Math.round((Number(discount) || 0) * 100) / 100)
+    if (original || editing) {
+      setCopy(list => [...list, {
+        key: crypto.randomUUID(),
+        name: name.trim(),
+        unit: 'piece',
+        price: Number(price),
+        qty: Number(qty),
+        ...(disc > 0 ? { discount: disc } : {}),
+      }])
+    } else {
+      add(name, 'piece', Number(price), Number(qty), undefined, disc)
+    }
+    setName(''); setPrice(''); setQty('1'); setDiscount('')
   }
 
   const startEdit = (bill: Bill) => {
@@ -110,6 +127,8 @@ export default function Receipts({ original, onDone }: { original?: Bill; onDone
     setRemarks(bill.invoice?.remarks ?? '')
     setReceived(String(bill.invoice?.received ?? (bill.payMethod === 'credit' ? 0 : bill.total)))
     setPrevious(bill.invoice?.previousBalance !== undefined ? String(bill.invoice.previousBalance) : '')
+    setDiscount('')
+    setTotalOverride('')
     setBill(null)
     setViewBill(null)
     setContactMsg(null)
@@ -213,11 +232,12 @@ export default function Receipts({ original, onDone }: { original?: Bill; onDone
     </div>
     <form onSubmit={addLine} className="card-ios p-4 grid gap-3">
       <label>{t('name')}<input className={field} value={name} onChange={e => setName(e.target.value)} required /></label>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-3 gap-2">
         <label>{t('price')} ({settings.currency})<input className={field} type="number" min="0" step="0.01" value={price} onChange={e => setPrice(e.target.value)} required /></label>
         <label>{t('qty')}<input className={field} type="number" min="1" step="1" value={qty} onChange={e => setQty(e.target.value)} required /></label>
+        <label>{ur ? 'رعایت' : 'Discount'}<input className={field} type="number" min="0" step="0.01" placeholder="0" value={discount} onChange={e => setDiscount(e.target.value)} /></label>
       </div>
-      <button className="rounded-xl bg-muted py-2 font-bold text-primary">{t('addItem')}</button>
+      <button className="rounded-xl bg-muted py-2 font-bold text-primary">{ur ? 'مزید آئٹمز شامل کریں' : 'Add More Items'}</button>
     </form>
     {lines.length > 0 && <div className="mt-4 card-ios p-4 grid gap-3">
       {lines.map(l => {
@@ -298,9 +318,13 @@ export default function Receipts({ original, onDone }: { original?: Bill; onDone
       </label>
       <label>{ur ? 'ریمارکس' : 'Remarks'}<input className={field} value={remarks} onChange={e => setRemarks(e.target.value)} /></label>
       <div className="grid grid-cols-2 gap-3">
-        <label>{ur ? 'وصول شدہ' : 'Received'}<input type="number" min="0" step="0.01" className={field} placeholder={String(totals.total)} value={received} onChange={e => setReceived(e.target.value)} /></label>
+        <label>{ur ? 'وصول شدہ' : 'Received'}<input type="number" min="0" step="0.01" className={field} placeholder={String(effectiveTotal)} value={received} onChange={e => setReceived(e.target.value)} /></label>
         <label>{ur ? 'پچھلا بقایا' : 'Previous balance'}<input type="number" step="0.01" className={field} placeholder="0" value={previous} onChange={e => setPrevious(e.target.value)} /></label>
       </div>
+      <label>{ur ? 'کل رقم' : 'Total Amount'} ({settings.currency})
+        <input type="number" min="0" step="0.01" className={field} placeholder={String(totals.total)} value={totalOverride} onChange={e => setTotalOverride(e.target.value)} />
+        <span className="mt-1 block text-[11px] text-muted-foreground">{ur ? 'خالی چھوڑیں تو آئٹمز سے حساب ہو گا۔' : 'Leave blank to calculate from the items.'}</span>
+      </label>
       <button disabled={!!name || !!price || Number(received) < 0} className="bg-primary text-white py-3 rounded-xl font-bold disabled:opacity-40" onClick={() => {
         if (!lines.length) return
         // credit sales need a ledger customer — refuse to save without one
@@ -308,7 +332,7 @@ export default function Receipts({ original, onDone }: { original?: Bill; onDone
           setContactMsg({ kind: 'err', text: t('creditNeedsCustomer') })
           return
         }
-        const details = { remarks, preparedBy: userName, received: received === '' ? (method === 'credit' ? 0 : totals.total) : Number(received), previousBalance: Number(previous) }
+        const details = { remarks, preparedBy: userName, received: received === '' ? (method === 'credit' ? 0 : effectiveTotal) : Number(received), previousBalance: Number(previous) }
         if (editing) {
           const updated = updateSaleBill(editing.id, {
             items: copy,
