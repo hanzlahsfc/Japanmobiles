@@ -2,7 +2,6 @@ import type { Settings } from '../types'
 import { balanceLabel } from '../lib/records'
 
 // Payment-reminder card rendered to an image and shared on WhatsApp.
-// Layout mirrors the client's existing reminder text.
 export default function ReminderCard({
   customerName,
   balance,
@@ -48,6 +47,7 @@ export default function ReminderCard({
 
       <div className="px-5 py-5">
         <div className="text-xl font-extrabold text-gray-900">Friendly Reminder</div>
+        <div className="mt-1 text-sm font-semibold text-gray-800">From {shop}</div>
 
         <div className="mt-4 rounded-xl bg-teal-50 border border-teal-100 px-4 py-3">
           <div className="text-xs font-bold text-teal-700 tracking-wide">{salutation}</div>
@@ -55,21 +55,21 @@ export default function ReminderCard({
         </div>
 
         <div className="mt-3">
-          <div className="text-xs font-bold text-gray-500 uppercase tracking-wide">{owes ? 'Pending payment' : balanceLabel(balance)}</div>
+          <div className="text-xs font-bold text-gray-600 uppercase tracking-wide">{owes ? 'Outstanding balance' : balanceLabel(balance)}</div>
           <div className="text-3xl font-extrabold" style={{ color: owes ? '#b91c1c' : advance ? '#0f766e' : '#111827' }}>
             {advance ? '− ' : ''}Rs {num(Math.abs(balance))}
           </div>
         </div>
 
-        <div className="mt-4 text-xs text-gray-500 space-y-1">
+        <div className="mt-4 text-sm font-semibold text-gray-800 space-y-1.5">
           <div>Date: {dateStr}</div>
           <div>Send by: {shop}</div>
           {bankLine && <div>Bank Account: {bankLine}</div>}
           {settings.bankTitle && <div>Account Title: {settings.bankTitle}</div>}
         </div>
 
-        <div className="mt-5 border-t border-dashed border-gray-200 pt-3 text-sm font-semibold text-gray-800">
-          Please send your payment today. Thanks.
+        <div className="mt-5 border-t border-dashed border-gray-300 pt-3 text-sm font-semibold text-gray-900">
+          {owes ? 'Please send your payment today. Thanks.' : 'No payment is due. Thank you!'}
         </div>
       </div>
     </div>

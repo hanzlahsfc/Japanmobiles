@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react'
 import { useStore } from '../store'
 import { useLang } from '../useLang'
-import { renderTag, tagDefaults, tagElement, tagPricePrefix, type TagKey } from '../lib/tag'
+import { renderTag, tagDefaults, tagElement, tagPreset, tagPresetId, tagPricePrefix, TAG_PRESETS, type TagKey } from '../lib/tag'
 
-const sample = { name: '40watt 3 Pin Original NFC', price: 8000, barcode: 'UCFFZHFF', id: '' }
+const sample = { name: '40watt 3 Pin Original NFC', price: 8000, barcode: 'UCFFZHFF', id: '', extraLines: ['Other Series Rs = 1200', '17/18 Series Rs = 1300'] }
 const labels = {
   en: { title: 'Shop heading', subtitle: 'Shop subtitle', product: 'Product and price', bars: 'Barcode', caption: 'Text under barcode', warranty: 'Warranty period' },
   ur: { title: 'دکان کا عنوان', subtitle: 'ذیلی عنوان', product: 'پروڈکٹ اور قیمت', bars: 'بارکوڈ', caption: 'بارکوڈ کے نیچے متن', warranty: 'وارنٹی کی مدت' },
@@ -25,7 +25,26 @@ export default function TagEditor() {
   }, [settings, product])
   const tr = (en: string, ur: string) => lang === 'ur' ? ur : en
   const input = 'block w-full mt-1 rounded-lg border border-border bg-card px-2 py-2'
+  const activePreset = tagPresetId(template)
   return <div className="mt-4 grid gap-3 text-sm">
+    <div>
+      <div className="text-xs font-semibold text-muted-foreground mb-1.5">{tr('Label template', 'لیبل ٹیمپلیٹ')}</div>
+      <div className="grid grid-cols-2 gap-2">
+        {TAG_PRESETS.map((p) => (
+          <button
+            key={p.id}
+            type="button"
+            onClick={() => update({ tagTemplate: tagPreset(p.id) })}
+            aria-pressed={activePreset === p.id}
+            className={`rounded-xl border px-2 py-2 text-xs font-bold cursor-pointer text-start ${
+              activePreset === p.id ? 'border-primary bg-primary/10 text-primary' : 'border-border text-muted-foreground'
+            }`}
+          >
+            {tr(p.label, p.labelUr)}
+          </button>
+        ))}
+      </div>
+    </div>
     <label>{tr('Preview product', 'پیش منظر کی پروڈکٹ')}
       <select className={input} value={id} onChange={e => setId(e.target.value)}>
         <option value="">{tr('Example product', 'مثالی پروڈکٹ')}</option>

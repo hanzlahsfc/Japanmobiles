@@ -12,8 +12,58 @@ export const tagDefaults = {
   warranty: { text: '', x: 50, y: 92, size: 20 },
 } satisfies Record<string, ElementStyle>
 export type TagKey = keyof typeof tagDefaults
-export type TagTemplate = Partial<Record<TagKey, Partial<ElementStyle>>> & { underline?: boolean; pricePrefix?: string; barcodeWidth?: number }
-export type TagProduct = Pick<Product, 'name' | 'price' | 'barcode'> & { letterCode?: string; warranty?: string; warrantyStart?: string; warrantyEnd?: string }
+export type TagLayout = 'barcode' | 'list'
+export type TagTemplate = Partial<Record<TagKey, Partial<ElementStyle>>> & { underline?: boolean; pricePrefix?: string; barcodeWidth?: number; layout?: TagLayout }
+export type TagProduct = Pick<Product, 'name' | 'price' | 'barcode'> & { letterCode?: string; warranty?: string; warrantyStart?: string; warrantyEnd?: string; extraLines?: string[] }
+
+const presetBase = (): TagTemplate => ({
+  title: { ...tagDefaults.title },
+  subtitle: { ...tagDefaults.subtitle },
+  product: { ...tagDefaults.product },
+  bars: { ...tagDefaults.bars },
+  caption: { ...tagDefaults.caption },
+  warranty: { ...tagDefaults.warranty, text: '' },
+})
+
+export const TAG_PRESETS: { id: string; label: string; labelUr: string; template: TagTemplate }[] = [
+  {
+    id: 'with-barcode',
+    label: 'Template 1 · With barcode',
+    labelUr: 'ٹیمپلیٹ 1 · بارکوڈ کے ساتھ',
+    template: { ...presetBase(), layout: 'barcode', warranty: { ...tagDefaults.warranty, text: '' } },
+  },
+  {
+    id: 'with-warranty',
+    label: 'Template 2 · With warranty',
+    labelUr: 'ٹیمپلیٹ 2 · وارنٹی کے ساتھ',
+    template: { ...presetBase(), layout: 'barcode', warranty: { ...tagDefaults.warranty, text: 'Warranty' } },
+  },
+  {
+    id: 'without-barcode',
+    label: 'Template 3 · Without barcode',
+    labelUr: 'ٹیمپلیٹ 3 · بغیر بارکوڈ',
+    template: { ...presetBase(), layout: 'list', warranty: { ...tagDefaults.warranty, text: '' } },
+  },
+  {
+    id: 'without-barcode-warranty',
+    label: 'Template 4 · No barcode + warranty',
+    labelUr: 'ٹیمپلیٹ 4 · بغیر بارکوڈ وارنٹی کے ساتھ',
+    template: { ...presetBase(), layout: 'list', warranty: { ...tagDefaults.warranty, text: 'Warranty' } },
+  },
+]
+
+export function tagPreset(id: string): TagTemplate {
+  const preset = TAG_PRESETS.find((p) => p.id === id) ?? TAG_PRESETS[0]
+  return JSON.parse(JSON.stringify(preset.template)) as TagTemplate
+}
+
+/** Pick the closest preset for the current saved template. */
+export function tagPresetId(template: TagTemplate | undefined): string {
+  const layout = template?.layout === 'list' ? 'list' : 'barcode'
+  const warrantyOn = !!(template?.warranty?.text ?? '').trim()
+  if (layout === 'list') return warrantyOn ? 'without-barcode-warranty' : 'without-barcode'
+  return warrantyOn ? 'with-warranty' : 'with-barcode'
+}
 
 /** Old templates stored "Rs=" / "Rs= " — always print the spaced form. */
 export function tagPricePrefix(prefix: string | undefined) {
@@ -94,6 +144,89 @@ export function renderTag(p: TagProduct, settings: Settings, now = new Date()) {
   )
   const nameTop = subtitleY + subtitleSize / 2 + 3
 
+  // Warranty is a write-in blank. Old records may hold a period text, an end
+  // date, or the toggle marker in the saved template — any of them means ON.
+  const warrantyOn = !!(p.warranty?.trim() || p.warrantyEnd?.trim() || (template.warranty?.text ?? '').trim())
+
+  // No-barcode list template: shop header, item heading, then 2–5 custom
+  // description/price lines (and an optional write-in warranty line).
+  if (template.layout === 'list') {
+    const titleText = title.text
+      .replace(/\{(name|barcode|price|shop|date)\}/g, (_, token: keyof typeof values) => values[token])
+      .trim()
+    if (titleText) {
+      ctx.textAlign = 'center'
+      ctx.fillStyle = '#111'
+      ctx.font = titleSize + 'px "Oxford", Georgia, "Times New Roman", serif'
+      ctx.textBaseline = 'top'
+      ctx.fillText(titleText, width / 2, titleTop, contentWidth)
+      ctx.textBaseline = 'middle'
+    }
+    const subText = subtitle.text
+      .replace(/\{(name|barcode|price|shop|date)\}/g, (_, token: keyof typeof values) => values[token])
+      .trim()
+    if (subText) {
+      ctx.textAlign = 'center'
+      ctx.fillStyle = '#111'
+      ctx.font = '700 ' + subtitleSize + 'px sans-serif'
+      ctx.fillText(subText, width / 2, subtitleY, contentWidth)
+    }
+
+    const heading = stripEmoji(p.name).trim()
+    const extra = (p.extraLines ?? []).map((line) => line.trim()).filter(Boolean).slice(0, 5)
+    const lines: { text: string; bold?: boolean; preferred: number }[] = []
+    if (heading) lines.push({ text: heading, bold: true, preferred: 25 })
+    for (const line of extra) lines.push({ text: line, preferred: 20 })
+    if (extra.length === 0 && settings.labelShowPrice) {
+      lines.push({ text: tagPricePrefix(template.pricePrefix) + p.price, bold: true, preferred: 23 })
+    }
+
+    const top = subtitleY + subtitleSize / 2 + 9
+    const bottom = Math.round(height * (warrantyOn ? 0.72 : 0.93))
+    const span = Math.max(20, bottom - top)
+    const lineHeight = Math.min(32, span / Math.max(1, lines.length))
+    const centerBlock = (top + bottom) / 2
+    const firstY = centerBlock - (lineHeight * (Math.max(1, lines.length) - 1)) / 2
+    ctx.textAlign = 'center'
+    ctx.fillStyle = '#111'
+    lines.forEach((line, i) => {
+      let size = Math.min(line.preferred, Math.max(11, Math.floor(lineHeight - 3)))
+      ctx.font = (line.bold ? '900 ' : '700 ') + size + 'px sans-serif'
+      while (size > 10 && ctx.measureText(line.text).width > contentWidth) {
+        size -= 1
+        ctx.font = (line.bold ? '900 ' : '700 ') + size + 'px sans-serif'
+      }
+      ctx.fillText(line.text, width / 2, Math.round(firstY + lineHeight * i), contentWidth)
+    })
+
+    if (warrantyOn) {
+      const warrantyEl = tagElement(template, 'warranty')
+      const custom = (p.warranty ?? '').trim()
+      const label = !custom || /^warranty:?$/i.test(custom) ? 'Warranty:' : custom
+      const size = Math.max(20, Math.round(warrantyEl.size * height / 240))
+      const gap = Math.round(size * 0.3)
+      const left = Math.round(width * 0.17)
+      const rightEdge = Math.round(width * 0.82)
+      ctx.font = '700 ' + size + 'px sans-serif'
+      const maxTextWidth = Math.max(1, Math.min(Math.round(contentWidth * 0.55), rightEdge - left - gap))
+      const labelWidth = Math.min(ctx.measureText(label).width, maxTextWidth)
+      const bottomSafe = height - 4
+      const warrantyLineY = Math.round(height * 0.895)
+      const maxY = Math.floor(bottomSafe - size / 2)
+      const lineY = Math.min(warrantyLineY, maxY)
+      ctx.textAlign = 'left'
+      ctx.fillStyle = '#111'
+      ctx.font = '700 ' + size + 'px sans-serif'
+      ctx.fillText(label, left, lineY, maxTextWidth)
+      const underlineX = Math.round(left + labelWidth + gap)
+      const thickness = Math.max(1, Math.round(size / 12))
+      const underlineY = Math.min(Math.round(lineY + size * 0.4), bottomSafe - thickness)
+      const underlineWidth = Math.max(1, rightEdge - underlineX)
+      ctx.fillRect(underlineX, underlineY, underlineWidth, thickness)
+    }
+    return canvas
+  }
+
   const product = tagElement(template, 'product')
   const priceSize = Math.max(11, Math.round(product.size * height / 240))
   const priceY = Math.round(height * 0.46)
@@ -153,10 +286,6 @@ export function renderTag(p: TagProduct, settings: Settings, now = new Date()) {
     ctx.fillText(first, width / 2, firstY, contentWidth)
     if (second) ctx.fillText(second, width / 2, firstY + lineHeight, contentWidth)
   }
-
-  // Warranty is a write-in blank. Old records may hold a period text, an end
-  // date, or the toggle marker in the saved template — any of them means ON.
-  const warrantyOn = !!(p.warranty?.trim() || p.warrantyEnd?.trim() || (template.warranty?.text ?? '').trim())
 
   for (const key of Object.keys(tagDefaults) as TagKey[]) {
     const el = tagElement(template, key)

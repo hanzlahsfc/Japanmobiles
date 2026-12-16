@@ -4,7 +4,7 @@ import { idbStorage } from './lib/idb'
 import { hashPin } from './lib/auth'
 import { getDevice } from './lib/device'
 import { normalizePhone } from './lib/contacts'
-import type { BarcodeLogEntry, Bill, CartLine, LedgerEntry, Product, PurchaseRecord, Settings, ShopUser, Unit } from './types'
+import type { BarcodeLogEntry, Bill, CartLine, CustomerProfile, ExpenseKind, LedgerEntry, Product, PurchaseRecord, Settings, ShopUser, Unit } from './types'
 
 const uid = () => Math.random().toString(36).slice(2, 10)
 const safeNum = (v: number, fallback = 0) => (Number.isFinite(v) ? v : fallback)
@@ -42,6 +42,8 @@ interface State {
   addToCart: (p: Product, qty?: number) => void
   addCustomToCart: (name: string, unit: Unit, price: number, qty?: number, code?: string) => void
   setQty: (key: string, qty: number) => void
+  setLineDiscount: (key: string, discount: number) => void
+  updateCartLine: (key: string, patch: Partial<Pick<CartLine, 'name' | 'price' | 'qty' | 'discount' | 'unit'>>) => void
   removeLine: (key: string) => void
   clearCart: () => void
   checkout: (payMethod: Bill['payMethod'], discountType: Bill['discountType'], discountValue: number, customer?: string, invoice?: Bill['invoice'], draft?: CartLine[], customerRef?: { id: string; phone?: string }, options?: { postLedger?: boolean; billNo?: number }) => Bill
@@ -56,11 +58,16 @@ interface State {
     discountType: Bill['discountType']
     discountValue: number
   }) => Bill
-  addLedgerEntry: (input: { customerId: string; customerName: string; phone?: string; kind: 'credit' | 'payment'; amount: number; note?: string }) => void
+  addLedgerEntry: (input: { customerId: string; customerName: string; phone?: string; kind: 'credit' | 'payment'; amount: number; note?: string; at?: string }) => void
+  updateLedgerEntry: (billId: string, patch: { entryKind?: 'credit' | 'payment'; amount?: number; note?: string; at?: string; customerName?: string; phone?: string }) => void
+  deleteLedgerEntry: (billId: string) => void
   ensureCustomer: (name: string, phone?: string) => { id: string; name: string; phone?: string }
-  /** Remove a customer and all their ledger entries (credit, payments, notes). */
+  saveCustomerProfile: (customerId: string, patch: Partial<CustomerProfile>) => void
+  /** Remove a customer and all their ledger entries (credit, payments, notes, profile). */
   deleteCustomer: (customerId: string) => void
   addPurchaseRecord: (input: Omit<PurchaseRecord, 'deviceId' | 'deviceName' | 'at'>) => void
+  addExpenseEntry: (input: { kind: ExpenseKind; amount: number; note?: string; at?: string }) => void
+  deleteExpenseEntry: (billId: string) => void
   logBarcodes: (entries: Omit<BarcodeLogEntry, 'id' | 'at'>[]) => void
   updateSettings: (patch: Partial<Settings>) => void
   importAll: (data: { products: Product[]; bills: Bill[]; barcodeLog?: BarcodeLogEntry[]; settings?: Partial<Settings>; billSeq?: number }) => void
@@ -81,7 +88,7 @@ export const defaultSettings: Settings = {
   receiptTransport: '',
   labelTransport: '',
   phone: '',
-  address: '',
+  address: 'Sarafa Bazar Near HBL Bank Katchehry Road Mandi Bahauddin',
   footer: 'Thank you! / شکریہ',
   labelSize: 'medium',
   labelShowPrice: true,
@@ -118,7 +125,7 @@ export const lineAmount = calcAmount
 // Missing (or undefined) keys take the default; saved values always win.
 // Existing installs stored bankIban/bankTitle/bankName/reminderPhones as ''
 // before those defaults existed — treat blank as unset so the shop defaults fill in.
-const FILL_IF_BLANK: (keyof Settings)[] = ['bankName', 'bankIban', 'bankTitle', 'reminderPhones']
+const FILL_IF_BLANK: (keyof Settings)[] = ['bankName', 'bankIban', 'bankTitle', 'reminderPhones', 'address']
 
 export function withSettingsDefaults(saved?: Partial<Settings> | null): Settings {
   const out: Settings = { ...defaultSettings }
@@ -151,9 +158,9 @@ export function invoiceTotals(lines: CartLine[], discountType: Bill['discountTyp
 
 // Record rows (ledger/purchase) are Bills in disguise — see types.ts ShopRecord.
 // They are excluded from receipts UI and bill numbering, but sync via the bills table.
-const isRecordBill = (b: Bill) => b.payMethod === 'ledger' || b.payMethod === 'purchase'
+const isRecordBill = (b: Bill) => b.payMethod === 'ledger' || b.payMethod === 'purchase' || b.payMethod === 'expense'
 
-function recordBill(payMethod: 'ledger' | 'purchase', record: Bill['record'], total: number, name: string, at: string): Bill {
+function recordBill(payMethod: 'ledger' | 'purchase' | 'expense', record: Bill['record'], total: number, name: string, at: string): Bill {
   return {
     id: uid(),
     no: 0, // records don't consume invoice numbers
@@ -275,6 +282,26 @@ export const useStore = create<State>()(
             !Number.isFinite(qty) || qty <= 0
               ? s.cart.filter((l) => l.key !== key)
               : s.cart.map((l) => (l.key === key ? { ...l, qty } : l)),
+        })),
+
+      setLineDiscount: (key, discount) =>
+        set((s) => ({
+          cart: s.cart.map((l) =>
+            l.key === key ? { ...l, discount: Math.max(0, Math.round((Number.isFinite(discount) ? discount : 0) * 100) / 100) } : l,
+          ),
+        })),
+
+      updateCartLine: (key, patch) =>
+        set((s) => ({
+          cart: s.cart.map((l) => {
+            if (l.key !== key) return l
+            const next = { ...l, ...patch }
+            if (patch.name !== undefined) next.name = patch.name
+            if (patch.price !== undefined) next.price = Math.max(0, safeNum(patch.price))
+            if (patch.qty !== undefined) next.qty = Math.max(0.01, safeNum(patch.qty, l.qty))
+            if (patch.discount !== undefined) next.discount = Math.max(0, safeNum(patch.discount))
+            return next
+          }),
         })),
 
       removeLine: (key) => set((s) => ({ cart: s.cart.filter((l) => l.key !== key) })),
@@ -434,8 +461,8 @@ export const useStore = create<State>()(
         return updated
       },
 
-      addLedgerEntry: ({ customerId, customerName, phone, kind, amount, note }) => {
-        const at = new Date().toISOString()
+      addLedgerEntry: ({ customerId, customerName, phone, kind, amount, note, at: atInput }) => {
+        const at = atInput ?? new Date().toISOString()
         const amt = Math.max(0, Math.round(safeNum(amount) * 100) / 100)
         if (!customerId || amt <= 0) return
         const row = recordBill('ledger', ledgerEntryRecord({
@@ -445,9 +472,48 @@ export const useStore = create<State>()(
           phone,
           amount: amt,
           note: note?.trim() || undefined,
-        }, at), amt, customerName, at)
+        }, at), amt, customerName || 'Customer', at)
         set((s) => ({ bills: [row, ...s.bills] }))
       },
+
+      updateLedgerEntry: (billId, patch) => {
+        const s = get()
+        const existing = s.bills.find((b) => b.id === billId)
+        const rec = existing ? (existing.record ?? existing.items[0]?.record) : undefined
+        if (!existing || rec?.type !== 'ledger') return
+        const old = rec.ledger
+        if (old.entryKind === 'note') return
+        const entryKind = patch.entryKind ?? old.entryKind
+        const amount = Math.max(0, Math.round(safeNum(patch.amount ?? old.amount) * 100) / 100)
+        const at = patch.at ?? old.at
+        const ledger: LedgerEntry = {
+          ...old,
+          entryKind,
+          amount,
+          at,
+          note: patch.note !== undefined ? (patch.note.trim() || undefined) : old.note,
+          customerName: patch.customerName ?? old.customerName,
+          phone: patch.phone !== undefined ? (patch.phone.trim() || undefined) : old.phone,
+        }
+        const nextRecord: Bill['record'] = { type: 'ledger', ledger }
+        const updated: Bill = {
+          ...existing,
+          date: at,
+          record: nextRecord,
+          customer: ledger.customerName,
+          total: amount,
+          subtotal: amount,
+          items: existing.items.map((item, i) =>
+            i === 0
+              ? { ...item, name: ledger.customerName, amount, price: 0, qty: 1, record: nextRecord, customerId: ledger.customerId, customerPhone: ledger.phone }
+              : item,
+          ),
+        }
+        set({ bills: s.bills.map((b) => (b.id === billId ? updated : b)) })
+      },
+
+      deleteLedgerEntry: (billId) =>
+        set((s) => ({ bills: s.bills.filter((b) => b.id !== billId) })),
 
       ensureCustomer: (name, phone) => {
         const trimmed = name.trim()
@@ -475,11 +541,74 @@ export const useStore = create<State>()(
         return { id, name: trimmed, phone: phone?.trim() || undefined }
       },
 
+      saveCustomerProfile: (customerId, patch) => {
+        if (!customerId) return
+        const s = get()
+        const at = new Date().toISOString()
+        const device = getDevice()
+        const existingRow = s.bills.find((b) => {
+          const rec = b.record ?? b.items[0]?.record
+          return rec?.type === 'customer' && rec.customer.customerId === customerId
+        })
+        const existingProfile = existingRow
+          ? (existingRow.record ?? existingRow.items[0]?.record)?.type === 'customer'
+            ? ((existingRow.record ?? existingRow.items[0]?.record) as { type: 'customer'; customer: CustomerProfile }).customer
+            : undefined
+          : undefined
+        const previousName = existingProfile?.name ||
+          s.bills.map((b) => b.record?.type === 'ledger' ? b.record.ledger : null)
+            .find((e) => e?.customerId === customerId)?.customerName || ''
+        const profile: CustomerProfile = {
+          ...(existingProfile ?? { customerId, name: previousName || 'Customer' }),
+          ...patch,
+          customerId,
+          name: (patch.name ?? existingProfile?.name ?? previousName ?? 'Customer').trim() || 'Customer',
+          deviceId: device.id,
+          deviceName: device.name || `Device ${device.id.slice(0, 4).toUpperCase()}`,
+          at: existingProfile?.at ?? at,
+          updatedAt: at,
+        }
+        let nextBills = [...s.bills]
+        if (existingRow) {
+          nextBills = nextBills.map((b) => {
+            if (b.id !== existingRow.id) return b
+            const record: Bill['record'] = { type: 'customer', customer: profile }
+            return {
+              ...b,
+              date: at,
+              record,
+              customer: profile.name,
+              items: b.items.map((item, i) => (i === 0 ? { ...item, name: profile.name, record } : item)),
+            }
+          })
+        } else {
+          const row = recordBill('ledger', { type: 'customer', customer: profile }, 0, profile.name, at)
+          nextBills = [row, ...nextBills]
+        }
+        // Keep ledger entries' customer snapshot in sync when the name/phone changed.
+        nextBills = nextBills.map((b) => {
+          const rec = b.record ?? b.items[0]?.record
+          if (rec?.type !== 'ledger' || rec.ledger.customerId !== customerId) return b
+          if (rec.ledger.customerName === profile.name && (rec.ledger.phone ?? '') === (profile.phone ?? '')) return b
+          const ledger = { ...rec.ledger, customerName: profile.name, phone: profile.phone || rec.ledger.phone }
+          const record: Bill['record'] = { type: 'ledger', ledger }
+          return {
+            ...b,
+            customer: profile.name,
+            record,
+            items: b.items.map((item, i) => (i === 0 ? { ...item, name: profile.name, record, customerPhone: ledger.phone } : item)),
+          }
+        })
+        set({ bills: nextBills })
+      },
+
       deleteCustomer: (customerId) =>
         set((s) => ({
           bills: s.bills.filter((b) => {
             const record = b.record ?? b.items[0]?.record
-            return !(record?.type === 'ledger' && record.ledger.customerId === customerId)
+            if (record?.type === 'ledger') return record.ledger.customerId !== customerId
+            if (record?.type === 'customer') return record.customer.customerId !== customerId
+            return true
           }),
         })),
 
@@ -492,6 +621,27 @@ export const useStore = create<State>()(
         const row = recordBill('purchase', { type: 'purchase', purchase }, total, input.name, at)
         set((s) => ({ bills: [row, ...s.bills] }))
       },
+
+      addExpenseEntry: ({ kind, amount, note, at: atInput }) => {
+        const at = atInput ?? new Date().toISOString()
+        const amt = Math.max(0, Math.round(safeNum(amount) * 100) / 100)
+        if (amt <= 0) return
+        const device = getDevice()
+        const expense = {
+          kind,
+          amount: amt,
+          note: note?.trim() || undefined,
+          deviceId: device.id,
+          deviceName: device.name || `Device ${device.id.slice(0, 4).toUpperCase()}`,
+          at,
+        }
+        const label = note?.trim() || (kind === 'shop' ? 'Shop expense' : kind === 'personal' ? 'Personal expense' : 'Purchase')
+        const row = recordBill('expense', { type: 'expense', expense }, amt, label, at)
+        set((s) => ({ bills: [row, ...s.bills] }))
+      },
+
+      deleteExpenseEntry: (billId) =>
+        set((s) => ({ bills: s.bills.filter((b) => b.id !== billId) })),
 
       updateSettings: (patch) => set((s) => ({ settings: { ...s.settings, ...patch } })),
 

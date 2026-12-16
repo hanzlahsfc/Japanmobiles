@@ -4,7 +4,7 @@ import { useStore } from '../store'
 import { useLang } from '../useLang'
 import { toast } from '../lib/toast'
 import { randomBarcode } from '../lib/labels'
-import { renderTag, tagElement, type TagProduct } from '../lib/tag'
+import { renderTag, tagElement, tagPreset, tagPresetId, TAG_PRESETS, type TagProduct } from '../lib/tag'
 import { printTags } from '../lib/labelpos'
 import { anyPrinterConnected, connectBluetoothPrinter, isAndroidBrowser, isIOS } from '../lib/printer'
 import { btSupported } from '../lib/blepos'
@@ -25,6 +25,7 @@ type LabelRecord = {
   dealer?: string
   purchaseDate?: string
   purchaseRate?: number
+  extraLines?: string[]
   at?: string
 }
 type LabelState = { canvas: HTMLCanvasElement; image: string; product: TagProduct; labelSettings?: LabelSettings }
@@ -109,7 +110,13 @@ export default function Barcodes({ original }: { original?: BarcodeLogEntry }) {
   const [purchaseRate, setPurchaseRate] = useState(
     original?.purchaseRate !== undefined ? String(original.purchaseRate) : '',
   )
+  const [extraLinesText, setExtraLinesText] = useState(() => (original?.extraLines ?? []).join('\n'))
   const labelSettings = { ...settings, ...selected?.labelSettings }
+  const savedTemplate = labelSettings.tagTemplate ?? {}
+  const [templateId, setTemplateId] = useState(() => tagPresetId(savedTemplate))
+  const customTemplateMatches = templateId === tagPresetId(savedTemplate)
+  const templateForLabel = customTemplateMatches ? savedTemplate : tagPreset(templateId)
+  const templateLayout = templateForLabel.layout === 'list' ? 'list' : 'barcode'
   // Old labels stored their warranty text in the template; turn the toggle on
   // when editing any record that already had warranty text or an end date.
   const savedWarranty = tagElement(labelSettings.tagTemplate ?? {}, 'warranty').text.trim()
@@ -146,13 +153,13 @@ export default function Barcodes({ original }: { original?: BarcodeLogEntry }) {
     return parts.join(' · ')
   }
   const buildSnapshot = (): LabelSettings => {
-    const template = labelSettings.tagTemplate
+    const template = templateForLabel
     const warrantyText = customWarranty.trim()
     return {
       labelSize: labelSettings.labelSize,
       labelShowPrice: labelSettings.labelShowPrice,
       // Store the on marker when the custom field is blank; OFF clears it.
-      tagTemplate: { ...template, warranty: { ...template?.warranty, text: warrantyOn ? (warrantyText || 'Warranty') : '' } },
+      tagTemplate: { ...template, layout: templateLayout === 'list' ? 'list' : 'barcode', warranty: { ...template?.warranty, text: warrantyOn ? (warrantyText || 'Warranty') : '' } },
     }
   }
   const formProduct = (fallbackBarcode?: string) => {
@@ -166,6 +173,7 @@ export default function Barcodes({ original }: { original?: BarcodeLogEntry }) {
       letterCode: letterCode.trim() || undefined,
       warranty: warrantyOn ? (warrantyText || 'Warranty') : '',
       warrantyEnd: undefined,
+      extraLines: extraLinesText.split(/\r?\n/).map(s => s.trim()).filter(Boolean).slice(0, 5),
       // Purchase details are shown in item details only — the label template
       // never reads them, so they cannot leak onto the printed label.
       dealer: dealer.trim() || undefined,
@@ -196,10 +204,13 @@ export default function Barcodes({ original }: { original?: BarcodeLogEntry }) {
     setDealer(entry.dealer ?? '')
     setPurchaseDate(entry.purchaseDate ?? todayISO())
     setPurchaseRate(entry.purchaseRate !== undefined ? String(entry.purchaseRate) : '')
-    const saved = tagElement({ ...settings, ...entry.labelSettings }.tagTemplate ?? {}, 'warranty').text.trim()
+    const savedTemplateForEntry = { ...settings, ...entry.labelSettings }.tagTemplate ?? {}
+    const saved = tagElement(savedTemplateForEntry, 'warranty').text.trim()
     setWarrantyOn(!!entry.warrantyEnd?.trim() || !!saved || !!(entry.warranty ?? '').trim())
     const entryWarranty = (entry.warranty ?? '').trim()
     setCustomWarranty(isWarrantyMarker(entryWarranty) ? '' : entryWarranty)
+    setExtraLinesText((entry.extraLines ?? []).join('\n'))
+    setTemplateId(tagPresetId(savedTemplateForEntry))
     try {
       const canvas = renderTag(entry, { ...settings, ...entry.labelSettings }, entry.at ? new Date(entry.at) : new Date())
       setLabel({ canvas, image: canvas.toDataURL(), product: entry, labelSettings: entry.labelSettings })
@@ -219,6 +230,7 @@ export default function Barcodes({ original }: { original?: BarcodeLogEntry }) {
       dealer: product.dealer,
       purchaseDate: product.purchaseDate,
       purchaseRate: product.purchaseRate,
+      extraLines: product.extraLines,
     })
     // The form lives below the saved list, so bring it into view after Edit
     // and put the cursor in the first field.
@@ -240,6 +252,8 @@ export default function Barcodes({ original }: { original?: BarcodeLogEntry }) {
     setPurchaseRate('')
     setWarrantyOn(false)
     setCustomWarranty('')
+    setExtraLinesText('')
+    setTemplateId(tagPresetId(settings.tagTemplate))
     setLabel(null)
     setMessage('')
   }
@@ -599,8 +613,37 @@ export default function Barcodes({ original }: { original?: BarcodeLogEntry }) {
           </button>
         </div>
       )}
+      <label>{ur ? 'لیبل ٹیمپلیٹ' : 'Label template'}
+        <select
+          className={field}
+          value={templateId}
+          onChange={e => {
+            const id = e.target.value
+            setTemplateId(id)
+            const warrantyTemplate = !!(tagPreset(id).warranty?.text ?? '').trim()
+            setWarrantyOn(warrantyTemplate)
+            setMessage('')
+          }}
+        >
+          {TAG_PRESETS.map(p => (
+            <option key={p.id} value={p.id}>{ur ? p.labelUr : p.label}</option>
+          ))}
+        </select>
+      </label>
       <label>{t('name')}<input required ref={nameRef} className={field} value={name} onChange={e => setName(e.target.value)} /></label>
       <label>{t('price')} ({settings.currency})<input required className={field} type="number" min="0" step="0.01" value={price} onChange={e => setPrice(e.target.value)} /></label>
+      {templateLayout === 'list' && (
+        <label>{ur ? 'اضافی لائنیں (ہر لائن الگ)' : 'Item / price lines (one per line)'}
+          <textarea
+            className={field}
+            rows={4}
+            dir="auto"
+            value={extraLinesText}
+            placeholder={'Other Series Rs = 1200\nUFF (NFF)\n17/18 Series Rs = 1300'}
+            onChange={e => setExtraLinesText(e.target.value)}
+          />
+        </label>
+      )}
       <div className="rounded-xl border border-border bg-muted/50 p-3 grid gap-3">
         <div className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
           {ur ? 'خریداری کی تفصیل — لیبل پر نہیں چھپے گی' : 'Purchase details — not printed on the label'}
@@ -617,10 +660,18 @@ export default function Barcodes({ original }: { original?: BarcodeLogEntry }) {
           </label>
         </div>
       </div>
-      <label>{t('barcode')}<input className={field} value={barcode} placeholder={ur ? 'خودکار کوڈ کے لیے خالی چھوڑیں' : 'Leave blank to generate a code'} onChange={e => setBarcode(e.target.value)} /></label>
-      <label>{ur ? 'بارکوڈ کے نیچے حروف' : 'Letters under barcode'}
-        <input className={field} dir="auto" value={letterCode} placeholder="UCFF ( ZHFF )" onChange={e => setLetterCode(e.target.value)} />
-      </label>
+      {templateLayout === 'barcode' ? (
+        <>
+          <label>{t('barcode')}<input className={field} value={barcode} placeholder={ur ? 'خودکار کوڈ کے لیے خالی چھوڑیں' : 'Leave blank to generate a code'} onChange={e => setBarcode(e.target.value)} /></label>
+          <label>{ur ? 'بارکوڈ کے نیچے حروف' : 'Letters under barcode'}
+            <input className={field} dir="auto" value={letterCode} placeholder="UCFF ( ZHFF )" onChange={e => setLetterCode(e.target.value)} />
+          </label>
+        </>
+      ) : (
+        <p className="rounded-xl bg-muted px-3 py-2 text-xs text-muted-foreground">
+          {ur ? 'اس ٹیمپلیٹ میں بارکوڈ نہیں چھپتا — اوپر دی گئی لائنیں لیبل پر آئیں گی۔' : 'This template prints no barcode — the lines above are printed on the label.'}
+        </p>
+      )}
       <label className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card px-3 py-2.5 font-semibold cursor-pointer">
         <span>{t('warranty')}</span>
         <input

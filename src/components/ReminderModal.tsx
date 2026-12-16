@@ -2,19 +2,29 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Settings } from '../types'
 import ReminderCard from './ReminderCard'
-import { balanceLabel } from '../lib/records'
 
 const SALUTATIONS = ['Dear Brother', 'Dear Sister', 'Dear Uncle', 'Dear Aunty'] as const
 type Salutation = typeof SALUTATIONS[number]
 
+function waPhone(raw: string) {
+  let digits = raw.replace(/\D/g, '')
+  if (!digits) return ''
+  if (digits.startsWith('00')) digits = digits.slice(2)
+  if (digits.startsWith('0')) digits = '92' + digits.slice(1)
+  else if (digits.length === 10 && !digits.startsWith('92')) digits = '92' + digits
+  return digits
+}
+
 // Preview + share a payment-reminder card image (WhatsApp / save).
 export default function ReminderModal({
   customerName,
+  customerPhone,
   balance,
   settings,
   onClose,
 }: {
   customerName: string
+  customerPhone?: string
   balance: number
   settings: Settings
   onClose: () => void
@@ -27,6 +37,9 @@ export default function ReminderModal({
   const [manual, setManual] = useState(false)
   const [today] = useState(() => new Date())
   const [salutation, setSalutation] = useState<Salutation>('Dear Brother')
+  const [displayName, setDisplayName] = useState(customerName)
+  const [phone, setPhone] = useState(customerPhone ?? '')
+  const owes = balance > 0
 
   useEffect(() => {
     const node = cardRef.current
@@ -39,7 +52,7 @@ export default function ReminderModal({
         const blob = await toBlob(node!, { pixelRatio: 2, backgroundColor: 'white' })
         if (!blob) throw new Error('empty')
         if (active) {
-          setFile(new File([blob], `reminder-${customerName.replace(/\W+/g, '-')}.png`, { type: 'image/png' }))
+          setFile(new File([blob], `reminder-${displayName.replace(/\W+/g, '-') || 'customer'}.png`, { type: 'image/png' }))
           setReady(true)
         }
       } catch {
@@ -48,7 +61,7 @@ export default function ReminderModal({
     }
     void prepare()
     return () => { active = false }
-  }, [customerName, balance, settings, salutation])
+  }, [displayName, balance, settings, salutation])
 
   const share = async () => {
     if (file && navigator.share && navigator.canShare?.({ files: [file] })) {
@@ -74,19 +87,24 @@ export default function ReminderModal({
     setTimeout(() => URL.revokeObjectURL(link.href), 60000)
   }
 
-  const dateStr = [today.getDate(), today.getMonth() + 1, today.getFullYear()].join('/')
   const shop = settings.shopName && settings.shopName !== 'My Shop' ? settings.shopName : 'Japan Mobiles & Accessories'
-  const bankLine = [settings.bankName, settings.bankIban].filter(Boolean).join(' ')
-  const reminderText = [
-    'Friendly Reminder',
-    `${salutation}: ${customerName}`,
-    `${balance > 0 ? 'Pending payment' : balanceLabel(balance)}: ${balance < 0 ? '− ' : ''}Rs ${Math.abs(balance).toLocaleString('en-PK', { maximumFractionDigits: 2 })}`,
-    `Date: ${dateStr}`,
-    `Send by: ${shop}`,
-    bankLine ? `Bank Account: ${bankLine}` : '',
-    settings.bankTitle ? `Account Title: ${settings.bankTitle}` : '',
-    'Please send your payment today. Thanks.',
-  ].filter(Boolean).join('\n')
+  const amount = Math.abs(balance).toLocaleString('en-PK', { maximumFractionDigits: 2 })
+  const reminderText = owes
+    ? [
+        'Friendly Reminder',
+        `From ${shop}`,
+        `Dear, ${displayName.trim() || 'Customer'}`,
+        `Balance Rs ${amount} is outstanding in your ledger.`,
+        'Please Send Your Payment Today, Thanks',
+      ].join('\n\n')
+    : [
+        'Friendly Reminder',
+        `From ${shop}`,
+        `Dear, ${displayName.trim() || 'Customer'}`,
+        `${balance === 0 ? 'No payment is due. Thank you!' : `Advance balance Rs ${amount} in your favour.`}`,
+      ].join('\n\n')
+  const digits = waPhone(phone)
+  const waHref = `https://wa.me/${digits}?text=${encodeURIComponent(reminderText)}`
 
   return createPortal(
     <div
@@ -96,12 +114,43 @@ export default function ReminderModal({
       onClick={(e) => { if (e.target === e.currentTarget) onClose() }}
     >
       <div className="bg-card w-full max-w-md rounded-t-2xl sm:rounded-2xl p-5 animate-slide-up max-h-[92dvh] overflow-y-auto">
-        {/* offscreen-ish but visible: show the actual card as preview */}
         <div ref={cardRef} className="mx-auto w-fit max-w-full">
-          <ReminderCard customerName={customerName} balance={balance} date={today} settings={settings} salutation={salutation} />
+          <ReminderCard
+            customerName={displayName.trim() || 'Customer'}
+            balance={balance}
+            date={today}
+            settings={settings}
+            salutation={salutation}
+          />
         </div>
 
-        <div className="mt-4">
+        {!owes && (
+          <p className="mt-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-900">
+            {ur ? 'اس گاہک کا کوئی بقایا نہیں ہے۔' : `This customer has ${balance === 0 ? 'no pending balance' : 'an advance balance'}.`}
+          </p>
+        )}
+
+        <div className="mt-4 grid grid-cols-2 gap-2">
+          <label className="text-xs font-medium">
+            {ur ? 'کسٹمر کا نام' : 'Customer name'}
+            <input
+              value={displayName}
+              onChange={(e) => setDisplayName(e.target.value)}
+              className="mt-1 w-full rounded-xl border border-border bg-card px-3 py-2 text-sm"
+            />
+          </label>
+          <label className="text-xs font-medium">
+            {ur ? 'واٹس ایپ نمبر' : 'WhatsApp number'}
+            <input
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="03xx-xxxxxxx"
+              className="mt-1 w-full rounded-xl border border-border bg-card px-3 py-2 text-sm"
+            />
+          </label>
+        </div>
+
+        <div className="mt-3">
           <div className="mb-1.5 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
             {ur ? 'سلام' : 'Greeting'}
           </div>
@@ -123,13 +172,21 @@ export default function ReminderModal({
         </div>
 
         <div className="grid gap-3 mt-4">
+          <a
+            href={waHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="w-full py-3.5 rounded-xl bg-primary text-white font-semibold text-center cursor-pointer"
+          >
+            {ur ? 'واٹس ایپ پر میسج بھیجیں' : 'Send reminder on WhatsApp'}
+          </a>
           <button
             type="button"
             disabled={!ready || sharing}
             onClick={() => void share()}
-            className="w-full py-3.5 rounded-xl bg-primary text-white font-semibold cursor-pointer disabled:opacity-50"
+            className="w-full py-3 rounded-xl border border-primary text-primary font-semibold cursor-pointer disabled:opacity-50"
           >
-            {sharing ? '…' : ur ? 'واٹس ایپ پر بھیجیں' : 'Share to WhatsApp'}
+            {sharing ? '…' : ur ? 'تصویر واٹس ایپ پر شیئر کریں' : 'Share reminder image'}
           </button>
           {file && (
             <button type="button" onClick={download} className="w-full py-3 rounded-xl border border-border font-semibold cursor-pointer">
@@ -141,14 +198,6 @@ export default function ReminderModal({
               <p className="text-muted-foreground">
                 {ur ? 'تصویر محفوظ کر کے واٹس ایپ چیٹ میں منسلک کریں۔' : 'Save the image, then attach it in your WhatsApp chat.'}
               </p>
-              <a
-                href={'https://wa.me/?text=' + encodeURIComponent(reminderText)}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-semibold text-primary"
-              >
-                {ur ? 'واٹس ایپ کھولیں' : 'Open WhatsApp'}
-              </a>
             </div>
           )}
           <button type="button" onClick={onClose} className="w-full py-3 rounded-xl border border-border font-semibold cursor-pointer">

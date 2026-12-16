@@ -11,6 +11,10 @@ let flushTimer: ReturnType<typeof setTimeout> | undefined
 let retryTimer: ReturnType<typeof setTimeout> | undefined
 let retryAttempt = 0
 let lastFailureWasNetwork = false
+let pollTimer: ReturnType<typeof setInterval> | undefined
+// Bill ids we saw in the cloud last time. Used to notice deletions made on
+// another phone (so removing an entry on one device removes it everywhere).
+let knownRemoteBillIds: Set<string> | null = null
 
 // Friendly text for flaky connections. Also used by the UI to render network
 // problems with a calm amber style instead of a destructive red error.
@@ -125,7 +129,25 @@ const productRow = (p: Product, sid: string, now: string) => ({
 
 // Ledger/purchase/customer rows ride the bills table but are not invoices.
 // They keep no = 0 so they can never collide with or look like invoice #1.
-const isRecordPayMethod = (m: unknown) => m === 'ledger' || m === 'purchase'
+const isRecordPayMethod = (m: unknown) => m === 'ledger' || m === 'purchase' || m === 'expense'
+
+function sameBill(a: Bill, b: Bill): boolean {
+  return (
+    a.id === b.id &&
+    a.no === b.no &&
+    a.date === b.date &&
+    a.subtotal === b.subtotal &&
+    a.discountType === b.discountType &&
+    a.discountValue === b.discountValue &&
+    a.discountAmount === b.discountAmount &&
+    a.total === b.total &&
+    a.payMethod === b.payMethod &&
+    a.customer === b.customer &&
+    a.customerId === b.customerId &&
+    a.customerPhone === b.customerPhone &&
+    JSON.stringify(a.items) === JSON.stringify(b.items)
+  )
+}
 
 const billRow = (b: Bill, sid: string, now: string) => ({
   id: b.id,
@@ -396,7 +418,41 @@ export async function syncNow(): Promise<{ ok: boolean; error?: string }> {
     }
 
     const localBillIds = new Set(s.bills.map((b) => b.id))
-    const remoteOnlyBills = remoteBills.filter((rb) => !localBillIds.has(rb.id) && !deletedBillIds.has(rb.id))
+    const remoteBillById = new Map(remoteBills.map((rb) => [rb.id, rb]))
+    const maxNo = remoteBills.filter((b) => !isRecordPayMethod(b.payMethod)).reduce((m, b) => Math.max(m, b.no), 0)
+
+    // Merge bills: remote-only rows arrive, clean local rows adopt remote edits,
+    // and rows deleted on another phone are removed locally. Unsaved local edits
+    // (dirtyBillIds) win over the cloud copy.
+    let billsChanged = false
+    const mergedBills: Bill[] = []
+    for (const local of s.bills) {
+      if (dirtyBillIds.has(local.id)) {
+        mergedBills.push(local)
+        continue
+      }
+      const remote = remoteBillById.get(local.id)
+      if (remote) {
+        if (!sameBill(local, remote)) {
+          mergedBills.push(remote)
+          billsChanged = true
+        } else {
+          mergedBills.push(local)
+        }
+      } else if (knownRemoteBillIds?.has(local.id)) {
+        // It was in the cloud before and is gone now → deleted from another device.
+        billsChanged = true
+      } else {
+        mergedBills.push(local)
+      }
+    }
+    for (const rb of remoteBills) {
+      if (!localBillIds.has(rb.id) && !deletedBillIds.has(rb.id)) {
+        mergedBills.push(rb)
+        billsChanged = true
+      }
+    }
+    mergedBills.sort((a, b) => b.date.localeCompare(a.date) || b.no - a.no)
 
     let mergedSettings: Settings | null = null
     if (remoteSettings && !settingsDirty) {
@@ -420,16 +476,13 @@ export async function syncNow(): Promise<{ ok: boolean; error?: string }> {
       if (changed) mergedSettings = next
     }
 
-    if (prodsChanged || remoteOnlyBills.length > 0 || mergedSettings) {
+    if (prodsChanged || billsChanged || mergedSettings) {
       applyingRemote = true
       try {
         const patch: Partial<ReturnType<typeof useStore.getState>> = {}
         if (prodsChanged) patch.products = mergedProds
-        if (remoteOnlyBills.length > 0) {
-          const allBills = [...s.bills, ...remoteOnlyBills].sort((a, b) => b.date.localeCompare(a.date) || b.no - a.no)
-          // ledger/purchase record rows don't hold invoice numbers
-          const maxNo = allBills.filter((b) => !isRecordPayMethod(b.payMethod)).reduce((m, b) => Math.max(m, b.no), 0)
-          patch.bills = allBills
+        if (billsChanged) {
+          patch.bills = mergedBills
           patch.billSeq = Math.max(s.billSeq, maxNo + 1)
         }
         if (mergedSettings) patch.settings = mergedSettings
@@ -493,6 +546,10 @@ export async function syncNow(): Promise<{ ok: boolean; error?: string }> {
     clearPendingQueues()
     cancelNetworkRetry()
     lastFailureWasNetwork = false
+    const pushedIds = new Set(billsToPush.map((b) => b.id))
+    knownRemoteBillIds = new Set(
+      [...remoteBillIds, ...pushedIds].filter((id) => !billDeletes.includes(id)),
+    )
     useStore.getState().setSyncState({
       syncStatus: 'synced',
       syncError: null,
@@ -541,6 +598,7 @@ export async function switchShopId(rawId: string): Promise<{ ok: boolean; error?
     const maxNo = remoteBills.filter((b) => !isRecordPayMethod(b.payMethod)).reduce((m, b) => Math.max(m, b.no), 0)
 
     clearPendingQueues()
+    knownRemoteBillIds = new Set(remoteBills.map((b) => b.id))
     applyingRemote = true
     try {
       const curSettings = useStore.getState().settings
@@ -584,6 +642,7 @@ export async function resetShopData(): Promise<{ ok: boolean; error?: string }> 
     applyingRemote = false
   }
   clearPendingQueues()
+  knownRemoteBillIds = null
   return remoteRes
 }
 
@@ -675,11 +734,12 @@ function startAfterHydration() {
     }
 
     if (state.bills !== prev.bills) {
-      const prevIds = new Set(prev.bills.map((b) => b.id))
+      const prevMap = new Map(prev.bills.map((b) => [b.id, b]))
       const currIds = new Set<string>()
       for (const b of state.bills) {
         currIds.add(b.id)
-        if (!prevIds.has(b.id)) {
+        const old = prevMap.get(b.id)
+        if (!old || !sameBill(b, old)) {
           dirtyBillIds.add(b.id)
           deletedBillIds.delete(b.id)
           touched = true
@@ -716,9 +776,20 @@ function startAfterHydration() {
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState !== 'visible') return
       if (useStore.getState().demoMode) return
-      if (!lastFailureWasNetwork && !hasPendingWork()) return
       void (hasPendingWork() ? flushPending() : syncNow())
     })
+  }
+
+  // Poll the cloud every few seconds so an entry made on one phone shows up
+  // on the other phones without needing a reload.
+  if (typeof window !== 'undefined' && pollTimer === undefined) {
+    pollTimer = window.setInterval(() => {
+      if (document.visibilityState !== 'visible') return
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return
+      if (useStore.getState().demoMode) return
+      if (hasPendingWork()) return
+      void syncNow()
+    }, 6000)
   }
 
   if (useStore.getState().demoMode) {

@@ -16,18 +16,19 @@ export default function Receipts({ original, onDone }: { original?: Bill; onDone
   const cart = useStore(s => s.cart)
   const [copy, setCopy] = useState<CartLine[]>(() => original?.items.map((item, i) => ({ ...item, key: String(i) })) ?? [])
   const [editing, setEditing] = useState<Bill | null>(null)
-  const lines = original || editing ? copy : cart
-  const totals = invoiceTotals(lines, original?.discountType ?? 'none', original?.discountValue ?? 0)
   const userName = useStore(s => s.users.find(u => u.id === s.sessionUserId)?.name)
   const [remarks, setRemarks] = useState(original?.invoice?.remarks ?? '')
   const [received, setReceived] = useState('')
   const [previous, setPrevious] = useState('')
   const add = useStore(s => s.addCustomToCart)
-  const setQtyOnLine = useStore(s => s.setQty)
-  const setDiscountOnLine = useStore(s => (s as unknown as { setLineDiscount?: (key: string, discount: number) => void }).setLineDiscount)
+  const updateCartLine = useStore(s => s.updateCartLine)
   const remove = useStore(s => s.removeLine)
   const save = useStore(s => s.checkout)
   const updateSaleBill = useStore(s => s.updateSaleBill)
+  const [discountType, setDiscountType] = useState<Bill['discountType']>(original?.discountType ?? 'none')
+  const [discountValue, setDiscountValue] = useState(String(original?.discountValue ?? ''))
+  const lines = original || editing ? copy : cart
+  const totals = invoiceTotals(lines, discountType, Number(discountValue) || 0)
   const [name, setName] = useState('')
   const [price, setPrice] = useState('')
   const [qty, setQty] = useState('1')
@@ -112,6 +113,8 @@ export default function Receipts({ original, onDone }: { original?: Bill; onDone
     setBill(null)
     setViewBill(null)
     setContactMsg(null)
+    setDiscountType(bill.discountType ?? 'none')
+    setDiscountValue(bill.discountValue ? String(bill.discountValue) : '')
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
@@ -122,22 +125,23 @@ export default function Receipts({ original, onDone }: { original?: Bill; onDone
     setMethod('cash')
     setBillNo(String(useStore.getState().billSeq))
     setRemarks(''); setReceived(''); setPrevious('')
+    setDiscountType('none'); setDiscountValue('')
     setContactMsg(null)
   }
-  const updateLineDiscount = (line: CartLine, value: number) => {
-    const discount = Number.isFinite(value) ? Math.max(0, Math.round(value * 100) / 100) : 0
-    if (original) {
-      setCopy(list => list.map(item => item.key === line.key ? ({ ...item, discount } as CartLine) : item))
+  const updateLine = (line: CartLine, patch: Partial<Pick<CartLine, 'name' | 'price' | 'qty' | 'discount'>>) => {
+    const apply = (item: CartLine): CartLine => {
+      if (item.key !== line.key) return item
+      const next = { ...item, ...patch }
+      if (patch.price !== undefined) next.price = Math.max(0, Number.isFinite(patch.price) ? patch.price : 0)
+      if (patch.qty !== undefined) next.qty = Math.max(0.01, Number.isFinite(patch.qty) ? patch.qty : 1)
+      if (patch.discount !== undefined) next.discount = Math.max(0, Number.isFinite(patch.discount) ? Math.round(patch.discount * 100) / 100 : 0)
+      return next
+    }
+    if (original || editing) {
+      setCopy(list => list.map(apply))
       return
     }
-    // Mirror setQty: prefer the dedicated store setter when the store provides one.
-    if (setDiscountOnLine) {
-      setDiscountOnLine(line.key, discount)
-      return
-    }
-    useStore.setState(s => ({
-      cart: s.cart.map(item => item.key === line.key ? ({ ...item, discount } as CartLine) : item),
-    }))
+    updateCartLine(line.key, patch)
   }
   return <section className="p-4 max-w-xl mx-auto">
     <h1 className="text-xl font-bold mb-4">{editing ? (ur ? 'انوائس میں ترمیم' : 'Edit invoice') : t('createReceipt')}</h1>
@@ -218,24 +222,74 @@ export default function Receipts({ original, onDone }: { original?: Bill; onDone
     {lines.length > 0 && <div className="mt-4 card-ios p-4 grid gap-3">
       {lines.map(l => {
         const disc = lineDiscount(l)
-        return <div className="flex items-center gap-3 border-b border-border py-2" key={l.key}>
-          <span className="flex-1">{l.name}</span>
-          <input type="number" min="0.01" step="any" className="w-16 rounded border border-border p-1" aria-label={t('qty') + ' · ' + l.name} value={l.qty}
-            onChange={e => {
-              const quantity = e.target.valueAsNumber
-              if (!Number.isFinite(quantity) || quantity <= 0) return
-              if (original || editing) setCopy(list => list.map(item => item.key === l.key ? { ...item, qty: quantity } : item))
-              else setQtyOnLine(l.key, quantity)
-            }} />
-          <label className="flex items-center gap-1 text-xs text-muted-foreground">
-            {ur ? 'رعایت' : 'Dis.'}
-            <input type="number" min="0" step="0.01" className="w-16 rounded border border-border p-1 text-foreground" aria-label={(ur ? 'رعایت' : 'Dis.') + ' · ' + l.name} value={disc}
-              onChange={e => updateLineDiscount(l, e.target.valueAsNumber)} />
-          </label>
-          <span>{fmt(lineAmount(l), settings.currency)}</span>
-          <button aria-label={t('delete') + ' ' + l.name} onClick={() => (original || editing) ? setCopy(list => list.filter(item => item.key !== l.key)) : remove(l.key)}>×</button>
+        return <div className="border-b border-border pb-3 grid gap-2" key={l.key}>
+          <div className="flex items-center gap-2">
+            <input
+              className="flex-1 min-w-0 rounded-lg border border-border bg-card px-2 py-1.5 text-sm font-semibold"
+              aria-label={t('name') + ' · ' + l.name}
+              value={l.name}
+              onChange={e => updateLine(l, { name: e.target.value })}
+            />
+            <button
+              type="button"
+              aria-label={t('delete') + ' ' + l.name}
+              className="w-8 h-8 rounded-lg border border-destructive/30 text-destructive shrink-0 cursor-pointer"
+              onClick={() => (original || editing) ? setCopy(list => list.filter(item => item.key !== l.key)) : remove(l.key)}
+            >×</button>
+          </div>
+          <div className="flex flex-wrap items-end gap-2 text-[11px] text-muted-foreground">
+            <label className="flex flex-col gap-0.5">{t('price')}
+              <input type="number" min="0" step="0.01" inputMode="decimal" className="w-20 rounded-lg border border-border bg-card px-2 py-1 text-sm text-foreground"
+                aria-label={t('price') + ' · ' + l.name} value={l.price}
+                onFocus={e => e.currentTarget.select()}
+                onChange={e => updateLine(l, { price: e.target.valueAsNumber })} />
+            </label>
+            <label className="flex flex-col gap-0.5">{t('qty')}
+              <input type="number" min="0.01" step="any" inputMode="decimal" className="w-16 rounded-lg border border-border bg-card px-2 py-1 text-sm text-foreground"
+                aria-label={t('qty') + ' · ' + l.name} value={l.qty}
+                onFocus={e => e.currentTarget.select()}
+                onChange={e => updateLine(l, { qty: e.target.valueAsNumber })} />
+            </label>
+            <label className="flex flex-col gap-0.5">{ur ? 'رعایت' : 'Dis.'}
+              <input type="number" min="0" step="0.01" inputMode="decimal" className="w-16 rounded-lg border border-border bg-card px-2 py-1 text-sm text-foreground"
+                aria-label={(ur ? 'رعایت' : 'Dis.') + ' · ' + l.name} value={disc}
+                onFocus={e => e.currentTarget.select()}
+                onChange={e => updateLine(l, { discount: e.target.valueAsNumber })} />
+            </label>
+            <span className="ms-auto pb-1 text-sm font-extrabold text-foreground">{fmt(lineAmount(l), settings.currency)}</span>
+          </div>
         </div>
       })}
+      <div className="grid grid-cols-2 gap-3 items-end">
+        <label className="text-xs font-medium">{ur ? 'مجموعی رعایت' : 'Discount amount'}
+          <select
+            className={field}
+            value={discountType}
+            onChange={e => {
+              const next = e.target.value as Bill['discountType']
+              setDiscountType(next)
+              if (next === 'none') setDiscountValue('')
+            }}
+          >
+            <option value="none">{ur ? 'کوئی نہیں' : 'None'}</option>
+            <option value="flat">{ur ? 'رقم (Rs)' : 'Rupees (Rs)'}</option>
+            <option value="pct">{ur ? 'فیصد (%)' : 'Percent (%)'}</option>
+          </select>
+        </label>
+        {discountType !== 'none' && (
+          <label className="text-xs font-medium">
+            {discountType === 'pct' ? '%' : settings.currency}
+            <input className={field} type="number" min="0" step="0.01" inputMode="decimal" value={discountValue}
+              onChange={e => setDiscountValue(e.target.value)} />
+          </label>
+        )}
+      </div>
+      {totals.discountAmount > 0 && (
+        <div className="flex justify-between text-xs text-muted-foreground">
+          <span>{ur ? 'کل رعایت' : 'Total discount'}</span>
+          <span className="font-bold text-destructive">− {fmt(totals.discountAmount, settings.currency)}</span>
+        </div>
+      )}
       <strong>{t('total')} · {fmt(totals.total, settings.currency)}</strong>
       <label>{ur ? 'انوائس نمبر' : 'Invoice number'}
         <input className={field + (editing ? ' opacity-60' : '')} type="number" min="1" step="1" inputMode="numeric" value={billNo}
@@ -263,14 +317,15 @@ export default function Receipts({ original, onDone }: { original?: Bill; onDone
             customerPhone,
             invoice: details,
             payMethod: method,
-            discountType: editing.discountType,
-            discountValue: editing.discountValue,
+            discountType,
+            discountValue: Number(discountValue) || 0,
           })
           setBill(updated)
           setEditing(null)
           setCopy([])
           setCustomer(''); setCustomerId(''); setCustomerPhone('')
           setRemarks(''); setReceived(''); setPrevious('')
+          setDiscountType('none'); setDiscountValue('')
           setContactMsg(null)
           setBillNo(String(useStore.getState().billSeq))
           return
@@ -294,9 +349,10 @@ export default function Receipts({ original, onDone }: { original?: Bill; onDone
           const c = customerRef ? { id: customerRef.id, phone: customerRef.phone } : ensureCustomer(customer, customerPhone || undefined)
           customerRef = { id: c.id, phone: c.phone }
         }
-        setBill(save(method, original?.discountType ?? 'none', original?.discountValue ?? 0, customer, details, original ? copy : undefined, customerRef, { postLedger: !original, billNo: chosenNo }))
+        setBill(save(method, discountType, Number(discountValue) || 0, customer, details, original ? copy : undefined, customerRef, { postLedger: !original, billNo: chosenNo }))
         // Continue from the store's updated next auto number (highest used + 1).
         setBillNo(String(useStore.getState().billSeq))
+        setDiscountType('none'); setDiscountValue('')
         setCopy([]); setCustomer(''); setCustomerId(''); setCustomerPhone(''); setRemarks(''); setReceived(''); setPrevious('')
       }}>{editing ? (ur ? 'انوائس اپ ڈیٹ کریں' : 'Update invoice') : t('createReceipt')}</button>
     </div>}

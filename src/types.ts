@@ -16,6 +16,8 @@ export interface Product {
   dealer?: string
   purchaseDate?: string // YYYY-MM-DD
   purchaseRate?: number // per unit, PKR
+  // Custom lines for the no-barcode label templates (max 5 lines).
+  extraLines?: string[]
 }
 
 export interface CartLine {
@@ -30,7 +32,38 @@ export interface CartLine {
   discount?: number
 }
 
-export type PayMethod = 'cash' | 'qr' | 'credit' | 'ledger' | 'purchase'
+export type PayMethod = 'cash' | 'qr' | 'credit' | 'ledger' | 'purchase' | 'expense'
+
+export type ExpenseKind = 'shop' | 'personal' | 'purchase'
+
+export interface ExpenseRecord {
+  kind: ExpenseKind
+  amount: number
+  note?: string
+  category?: string
+  deviceId: string
+  deviceName: string
+  at: string
+}
+
+export interface CustomerProfile {
+  customerId: string
+  name: string
+  phone?: string
+  cnic?: string
+  address?: string
+  creditLimit?: number
+  installmentEnabled?: boolean
+  installmentFrequency?: 'monthly' | 'weekly' | 'daily'
+  installmentAmount?: number
+  installmentRemaining?: number
+  installmentStart?: string // YYYY-MM-DD
+  salesman?: string
+  deviceId?: string
+  deviceName?: string
+  at?: string
+  updatedAt?: string
+}
 
 // Shop records (customer ledger entries & purchase/item records) are stored as
 // Bill-shaped rows with payMethod 'ledger'/'purchase' so they ride the existing
@@ -69,6 +102,8 @@ export interface PurchaseRecord {
 export type ShopRecord =
   | { type: 'ledger'; ledger: LedgerEntry }
   | { type: 'purchase'; purchase: PurchaseRecord }
+  | { type: 'customer'; customer: CustomerProfile }
+  | { type: 'expense'; expense: ExpenseRecord }
 
 export interface BillItem {
   code?: string
@@ -95,6 +130,7 @@ export interface BarcodeLogEntry {
   dealer?: string
   purchaseDate?: string
   purchaseRate?: number
+  extraLines?: string[]
   id: string
   name: string
   barcode: string
