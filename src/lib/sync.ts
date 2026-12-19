@@ -1,5 +1,5 @@
 import { sb, supabaseConfigError, setShopIdSource, SHOP_HEADER } from './supabase'
-import { defaultSettings, useStore, withSettingsDefaults } from '../store'
+import { applyProductDetails, defaultSettings, useStore, withSettingsDefaults } from '../store'
 import type { Bill, BillItem, Product, Settings } from '../types'
 
 let initialized = false
@@ -459,9 +459,17 @@ export async function syncNow(): Promise<{ ok: boolean; error?: string }> {
       const cur = s.settings
       const next: Settings = { ...cur }
       let changed = false
-      const keys = Object.keys({ ...defaultSettings, ...cur, tagTemplate: cur.tagTemplate }) as (keyof Settings)[]
+      const keys = Object.keys({ ...defaultSettings, ...cur, ...remoteSettings, tagTemplate: cur.tagTemplate }) as (keyof Settings)[]
       for (const k of keys) {
         if (k === 'shopId') continue
+        if (k === 'productDetails') {
+          const mergedDetails = { ...(cur.productDetails ?? {}), ...(remoteSettings.productDetails ?? {}) }
+          if (JSON.stringify(mergedDetails) !== JSON.stringify(cur.productDetails ?? {})) {
+            next.productDetails = mergedDetails
+            changed = true
+          }
+          continue
+        }
         const rv = remoteSettings[k]
         const lv = cur[k]
         // A local value still equal to the built-in default counts as unset, so a
@@ -474,6 +482,15 @@ export async function syncNow(): Promise<{ ok: boolean; error?: string }> {
         }
       }
       if (changed) mergedSettings = next
+    }
+
+    // Apply label/purchase details from settings onto products (remote products
+    // only store the basic columns). Keep local product extras when present.
+    const detailsForProducts = mergedSettings?.productDetails ?? { ...(s.settings.productDetails ?? {}), ...(remoteSettings?.productDetails ?? {}) }
+    const productsWithDetails = applyProductDetails(mergedProds, detailsForProducts)
+    if (JSON.stringify(productsWithDetails) !== JSON.stringify(mergedProds)) {
+      prodsChanged = true
+      mergedProds.splice(0, mergedProds.length, ...productsWithDetails)
     }
 
     if (prodsChanged || billsChanged || mergedSettings) {
@@ -592,9 +609,10 @@ export async function switchShopId(rawId: string): Promise<{ ok: boolean; error?
     if (billRes.error) throw billRes.error
     if (setRes.error) throw setRes.error
 
-    const remoteProds = (prodRes.data ?? []).map((r) => mapRemoteProduct(r as Record<string, unknown>))
+    const remoteProdsBase = (prodRes.data ?? []).map((r) => mapRemoteProduct(r as Record<string, unknown>))
     const remoteBills = (billRes.data ?? []).map((r) => mapRemoteBill(r as Record<string, unknown>))
     const remoteSettings = (setRes.data?.data as Partial<Settings> | undefined) ?? undefined
+    const remoteProds = applyProductDetails(remoteProdsBase, remoteSettings?.productDetails)
     const maxNo = remoteBills.filter((b) => !isRecordPayMethod(b.payMethod)).reduce((m, b) => Math.max(m, b.no), 0)
 
     clearPendingQueues()
@@ -678,7 +696,11 @@ function startAfterHydration() {
   started = true
 
   if (supabaseConfigError) {
-    useStore.getState().setSyncState({ syncStatus: 'error', syncError: supabaseConfigError })
+    const demo = useStore.getState().demoMode
+    useStore.getState().setSyncState({
+      syncStatus: demo ? 'paused' : 'error',
+      syncError: demo ? null : supabaseConfigError,
+    })
     return
   }
   if (!sb) {

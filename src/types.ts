@@ -83,6 +83,7 @@ export interface LedgerEntry {
 }
 
 export interface PurchaseRecord {
+  receiptNo?: number
   name: string
   price: number // selling price shown on the label
   barcode: string
@@ -90,6 +91,8 @@ export interface PurchaseRecord {
   warranty?: string
   warrantyStart?: string
   warrantyEnd?: string
+  labelSettings?: Pick<Settings, 'labelSize' | 'labelShowPrice' | 'tagTemplate'>
+  extraLines?: string[]
   dealer?: string
   purchaseDate?: string
   purchasePrice?: number
@@ -175,8 +178,17 @@ export interface ShopUser {
   createdAt: string
 }
 
+// Extra label/purchase fields that do not fit the basic products table columns.
+// They ride inside the synced settings row so every device can reprint labels exactly.
+export type ProductDetails = Pick<
+  Product,
+  'letterCode' | 'warranty' | 'warrantyEnd' | 'labelSettings' | 'dealer' | 'purchaseDate' | 'purchaseRate' | 'extraLines'
+>
+
 export interface Settings {
   shopId: string // unique tenant id — isolates this shop's cloud data
+  cloudAccount?: string // username shared by every device signed into this shop
+  productDetails?: Record<string, ProductDetails>
   shopName: string
   shopLogo: string // dataURL logo shown on receipts
   receiptTransport: '' | 'usb' | 'bt' // which connected printer prints receipts

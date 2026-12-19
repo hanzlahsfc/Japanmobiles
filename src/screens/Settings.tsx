@@ -67,6 +67,7 @@ export default function SettingsScreen() {
 
   // Cloud sync shop-id switch & copy
   const [copiedId, setCopiedId] = useState(false)
+  const [copiedAccount, setCopiedAccount] = useState(false)
   const [showSwitchShop, setShowSwitchShop] = useState(false)
   const [nextShopId, setNextShopId] = useState('')
   const [syncMsg, setSyncMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
@@ -173,6 +174,17 @@ export default function SettingsScreen() {
       setTimeout(() => setCopiedId(false), 1800)
     } catch {
       setSyncMsg({ kind: 'err', text: 'Could not copy to clipboard — copy the ID manually.' })
+    }
+  }
+
+  const handleCopyAccount = async () => {
+    if (!settings.cloudAccount) return
+    try {
+      await navigator.clipboard.writeText(settings.cloudAccount)
+      setCopiedAccount(true)
+      setTimeout(() => setCopiedAccount(false), 1800)
+    } catch {
+      setSyncMsg({ kind: 'err', text: 'Could not copy to clipboard — copy the username manually.' })
     }
   }
 
@@ -394,6 +406,26 @@ export default function SettingsScreen() {
         )}
         {syncEnabled && (
           <>
+            {settings.cloudAccount && (
+              <div className="mb-3 rounded-xl bg-primary/10 px-3 py-2.5">
+                <div className="text-[11px] font-bold uppercase tracking-wide text-primary mb-1">Account username</div>
+                <div className="flex items-center gap-2">
+                  <code className="flex-1 text-sm font-bold bg-white/70 rounded-lg px-3 py-2 truncate select-all">
+                    {settings.cloudAccount}
+                  </code>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyAccount()}
+                    className="px-3 py-2 rounded-lg bg-white text-xs font-bold text-primary cursor-pointer"
+                  >
+                    {copiedAccount ? t('copied') : t('copy')}
+                  </button>
+                </div>
+                <p className="text-[11px] text-muted-foreground mt-1.5">
+                  Sign in on any other phone or tablet with this username and your PIN to open the same shop account.
+                </p>
+              </div>
+            )}
             <div className="mb-3">
               <div className="text-xs font-medium text-muted-foreground mb-1">{t('shopId')}</div>
               <div className="flex items-center gap-2">

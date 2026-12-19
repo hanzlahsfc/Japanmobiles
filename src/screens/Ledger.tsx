@@ -2,7 +2,7 @@ import { useMemo, useState, type FormEvent } from 'react'
 import { useStore } from '../store'
 import { useLang } from '../useLang'
 import { fmt, formatBillDate } from '../lib/bill'
-import { customersFromBills } from '../lib/records'
+import { customersFromBills, ledgerEntries } from '../lib/records'
 import { contactErrorMessage, contactPickerNote, contactsSupported, pickContacts } from '../lib/contacts'
 import { getDevice } from '../lib/device'
 import CustomerDetail from '../components/CustomerDetail'
@@ -39,7 +39,10 @@ export default function Ledger() {
   const ensureCustomer = useStore((s) => s.ensureCustomer)
 
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [sub, setSub] = useState<'customers' | 'history'>('customers')
   const [query, setQuery] = useState('')
+  const [histQuery, setHistQuery] = useState('')
+  const [histVisible, setHistVisible] = useState(30)
   const [showAddCustomer, setShowAddCustomer] = useState(false)
   const [manualName, setManualName] = useState('')
   const [manualPhone, setManualPhone] = useState('')
@@ -59,6 +62,31 @@ export default function Ledger() {
 
   const youWillGive = customers.filter((c) => c.balance < 0).reduce((sum, c) => sum + Math.abs(c.balance), 0)
   const youWillGet = customers.filter((c) => c.balance > 0).reduce((sum, c) => sum + c.balance, 0)
+
+  const ledger = useMemo(
+    () => ledgerEntries(bills).sort((a, b) => b.entry.at.localeCompare(a.entry.at)),
+    [bills],
+  )
+  const hq = histQuery.trim().toLowerCase()
+  const filteredLedger = useMemo(() => {
+    if (!hq) return ledger
+    return ledger.filter(({ bill, entry }) =>
+      [
+        entry.customerName,
+        entry.phone,
+        entry.billNo,
+        entry.note,
+        entry.amount,
+        entry.amount.toLocaleString('en-PK'),
+        entry.at,
+        formatBillDate(entry.at),
+        bill.no,
+        ...bill.items.map((item) => item.name),
+      ].some((part) => part != null && String(part).toLowerCase().includes(hq)),
+    )
+  }, [ledger, hq])
+  const visibleLedger = filteredLedger.slice(0, histVisible)
+  const remainingLedger = Math.max(0, filteredLedger.length - visibleLedger.length)
 
   const deviceName = getDevice().name || t('thisDevice')
 
@@ -106,11 +134,27 @@ export default function Ledger() {
 
   return (
     <section className="p-4 max-w-xl mx-auto">
-      <h1 className="text-xl font-bold mb-1">{ur ? 'کسٹمرز' : 'Customers'}</h1>
+      <h1 className="text-xl font-bold mb-1">{ur ? 'کسٹمرز' : 'Ledger'}</h1>
       <p className="text-xs text-muted-foreground mb-3">
         {deviceName ? (ur ? `یہ انٹریز ${deviceName} پر دکھائی جا رہی ہیں` : `Entries synced across devices · this phone: ${deviceName}`) : ''}
       </p>
 
+      <div className="grid grid-cols-2 gap-2 mb-4">
+        {(['customers', 'history'] as const).map((key) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => setSub(key)}
+            className={`py-2.5 rounded-2xl text-sm font-bold cursor-pointer transition-all ${
+              sub === key ? 'bg-secondary text-white shadow-md' : 'bg-card border border-border text-muted-foreground'
+            }`}
+          >
+            {key === 'customers' ? (ur ? 'کسٹمرز' : 'Customers') : (ur ? 'لیجر ہسٹری' : 'Ledger History')}
+          </button>
+        ))}
+      </div>
+
+      {sub === 'customers' && (<>
       {/* Give & take totals */}
       <div className="card-ios p-4 mb-3 grid grid-cols-2 gap-4">
         <div>
@@ -212,6 +256,80 @@ export default function Ledger() {
           <span className="text-base leading-none">+</span> {ur ? 'نیا کسٹمر' : 'Add Customer'}
         </button>
       </div>
+      </>)}
+
+      {sub === 'history' && (
+        <>
+          <div className="relative mb-3">
+            <input
+              type="search"
+              value={histQuery}
+              onChange={(e) => { setHistQuery(e.target.value); setHistVisible(30) }}
+              placeholder={ur ? 'کسٹمر، رقم یا نوٹ تلاش کریں' : 'Search customer, amount or note'}
+              className="w-full rounded-xl border border-border bg-card px-3 py-2.5 pe-10 text-sm [&::-webkit-search-cancel-button]:appearance-none"
+            />
+            {histQuery !== '' && (
+              <button
+                type="button"
+                onClick={() => { setHistQuery(''); setHistVisible(30) }}
+                aria-label={ur ? 'تلاش صاف کریں' : 'Clear search'}
+                className="absolute inset-y-0 end-2 my-auto w-7 h-7 rounded-full grid place-items-center text-lg leading-none text-muted-foreground hover:bg-muted cursor-pointer"
+              >
+                ×
+              </button>
+            )}
+          </div>
+          <p className="text-xs text-muted-foreground mb-3">
+            {ur ? 'ہر انٹری ریکارڈ ہے کہ کس فون سے بنی۔' : 'Every entry records which phone created it.'}
+          </p>
+          <ul className="space-y-2">
+            {visibleLedger.map(({ bill, entry }) => (
+              <li key={bill.id} className="card-ios p-3 flex items-center gap-3">
+                <span className={`w-9 h-9 rounded-xl grid place-items-center shrink-0 font-bold ${
+                  entry.entryKind === 'credit' ? 'bg-destructive/10 text-destructive' : entry.entryKind === 'payment' ? 'bg-positive/10 text-positive' : 'bg-muted text-muted-foreground'
+                }`}>
+                  {entry.entryKind === 'credit' ? '+' : entry.entryKind === 'payment' ? '−' : '•'}
+                </span>
+                <div className="flex-1 min-w-0">
+                  <div className="font-semibold text-sm truncate">
+                    {entry.customerName}
+                    {entry.entryKind !== 'note' && (
+                      <>
+                        {' · '}
+                        <span className={entry.entryKind === 'credit' ? 'text-destructive' : 'text-positive'}>
+                          {t(entry.entryKind === 'credit' ? 'entryCredit' : 'entryPayment')} {entry.entryKind === 'credit' ? '+' : '−'} Rs {entry.amount.toLocaleString('en-PK')}
+                        </span>
+                      </>
+                    )}
+                  </div>
+                  <div className="text-xs text-muted-foreground">
+                    {entry.entryKind === 'note' ? (ur ? 'کسٹمر شامل کیا' : 'Customer added') : (entry.note || '')}
+                    {entry.note && entry.entryKind !== 'note' ? ' · ' : ''}
+                    {formatBillDate(entry.at)} · {entry.deviceName}
+                    {entry.billNo ? ` · ${t('billNo')} ${entry.billNo}` : ''}
+                  </div>
+                </div>
+              </li>
+            ))}
+            {filteredLedger.length === 0 && (
+              <li className="text-center text-muted-foreground text-sm py-10 card-ios">
+                {hq
+                  ? (ur ? 'کوئی نتیجہ نہیں' : 'No results')
+                  : (ur ? 'ابھی کوئی لیجر انٹری نہیں' : 'No ledger entries yet.')}
+              </li>
+            )}
+          </ul>
+          {remainingLedger > 0 && (
+            <button
+              type="button"
+              onClick={() => setHistVisible((c) => c + 30)}
+              className="w-full mt-3 py-3 rounded-2xl bg-card border border-border text-sm font-bold text-primary cursor-pointer"
+            >
+              {t('loadMore')} ({remainingLedger})
+            </button>
+          )}
+        </>
+      )}
     </section>
   )
 }

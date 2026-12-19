@@ -4,7 +4,7 @@ import { idbStorage } from './lib/idb'
 import { hashPin } from './lib/auth'
 import { getDevice } from './lib/device'
 import { normalizePhone } from './lib/contacts'
-import type { BarcodeLogEntry, Bill, CartLine, CustomerProfile, ExpenseKind, LedgerEntry, Product, PurchaseRecord, Settings, ShopUser, Unit } from './types'
+import type { BarcodeLogEntry, Bill, CartLine, CustomerProfile, ExpenseKind, LedgerEntry, Product, ProductDetails, PurchaseRecord, Settings, ShopUser, Unit } from './types'
 
 const uid = () => Math.random().toString(36).slice(2, 10)
 const safeNum = (v: number, fallback = 0) => (Number.isFinite(v) ? v : fallback)
@@ -66,7 +66,8 @@ interface State {
   saveCustomerProfile: (customerId: string, patch: Partial<CustomerProfile>) => void
   /** Remove a customer and all their ledger entries (credit, payments, notes, profile). */
   deleteCustomer: (customerId: string) => void
-  addPurchaseRecord: (input: Omit<PurchaseRecord, 'deviceId' | 'deviceName' | 'at'>) => void
+  addPurchaseRecord: (input: Omit<PurchaseRecord, 'deviceId' | 'deviceName' | 'at'>) => Bill
+  deletePurchaseRecord: (billId: string) => void
   addExpenseEntry: (input: { kind: ExpenseKind; amount: number; note?: string; at?: string }) => void
   deleteExpenseEntry: (billId: string) => void
   logBarcodes: (entries: Omit<BarcodeLogEntry, 'id' | 'at'>[]) => void
@@ -84,6 +85,8 @@ interface State {
 
 export const defaultSettings: Settings = {
   shopId: '',
+  cloudAccount: '',
+  productDetails: {},
   shopName: 'Japan Mobiles & Accessories',
   shopLogo: '',
   receiptTransport: '',
@@ -105,6 +108,31 @@ export const defaultSettings: Settings = {
   qrImage: '',
   currency: 'PKR',
   language: 'en',
+}
+
+// Extra product/label fields kept in synced settings (products table only holds
+// the basic columns). This keeps dealer, purchase date, warranty and template
+// details available on every device sharing the account.
+export function productDetailsOf(p: Product): ProductDetails {
+  return {
+    ...(p.letterCode ? { letterCode: p.letterCode } : {}),
+    ...(p.warranty ? { warranty: p.warranty } : {}),
+    ...(p.warrantyEnd ? { warrantyEnd: p.warrantyEnd } : {}),
+    ...(p.labelSettings ? { labelSettings: p.labelSettings } : {}),
+    ...(p.dealer ? { dealer: p.dealer } : {}),
+    ...(p.purchaseDate ? { purchaseDate: p.purchaseDate } : {}),
+    ...(p.purchaseRate !== undefined ? { purchaseRate: p.purchaseRate } : {}),
+    ...(p.extraLines?.length ? { extraLines: p.extraLines } : {}),
+  }
+}
+
+export function applyProductDetails(products: Product[], details?: Record<string, ProductDetails>): Product[] {
+  if (!details) return products
+  return products.map((p) => {
+    const d = details[p.id]
+    if (!d) return p
+    return { ...p, ...d }
+  })
 }
 
 // per-line discount in rupees, never negative
@@ -192,7 +220,7 @@ export const useStore = create<State>()(
       bills: [],
       barcodeLog: [],
       billSeq: 1,
-      demoMode: false,
+      demoMode: !import.meta.env.VITE_SUPABASE_URL,
       preDemo: null,
       users: [],
       sessionUserId: null,
@@ -211,24 +239,47 @@ export const useStore = create<State>()(
           price: Math.max(0, safeNum(p.price)),
           active: true,
         }
-        set((s) => ({ products: [...s.products, product] }))
+        set((s) => ({
+          products: [...s.products, product],
+          settings: {
+            ...s.settings,
+            productDetails: { ...(s.settings.productDetails ?? {}), [product.id]: productDetailsOf(product) },
+          },
+        }))
         return product
       },
 
       updateProduct: (id, patch) =>
-        set((s) => ({
-          products: s.products.map((p) => {
+        set((s) => {
+          let changed: Product | null = null
+          const products = s.products.map((p) => {
             if (p.id !== id) return p
             const next = { ...p, ...patch }
             if (patch.name !== undefined) next.name = patch.name.trim()
             if (patch.barcode !== undefined) next.barcode = patch.barcode.trim()
             if (patch.price !== undefined) next.price = Math.max(0, safeNum(patch.price))
+            changed = next
             return next
-          }),
-        })),
+          })
+          if (!changed) return s
+          return {
+            products,
+            settings: {
+              ...s.settings,
+              productDetails: { ...(s.settings.productDetails ?? {}), [id]: productDetailsOf(changed) },
+            },
+          }
+        }),
 
       deleteProduct: (id) =>
-        set((s) => ({ products: s.products.filter((p) => p.id !== id) })),
+        set((s) => {
+          const productDetails = { ...(s.settings.productDetails ?? {}) }
+          delete productDetails[id]
+          return {
+            products: s.products.filter((p) => p.id !== id),
+            settings: { ...s.settings, productDetails },
+          }
+        }),
 
       findByBarcode: (code) => {
         const trimmed = code.trim()
@@ -566,11 +617,9 @@ export const useStore = create<State>()(
           const rec = b.record ?? b.items[0]?.record
           return rec?.type === 'customer' && rec.customer.customerId === customerId
         })
-        const existingProfile = existingRow
-          ? (existingRow.record ?? existingRow.items[0]?.record)?.type === 'customer'
-            ? ((existingRow.record ?? existingRow.items[0]?.record) as { type: 'customer'; customer: CustomerProfile }).customer
-            : undefined
-          : undefined
+        const existingRecord = existingRow ? (existingRow.record ?? existingRow.items[0]?.record) : undefined
+        const existingProfile =
+          existingRecord?.type === 'customer' ? existingRecord.customer : undefined
         const previousName = existingProfile?.name ||
           s.bills.map((b) => b.record?.type === 'ledger' ? b.record.ledger : null)
             .find((e) => e?.customerId === customerId)?.customerName || ''
@@ -631,12 +680,70 @@ export const useStore = create<State>()(
       addPurchaseRecord: (input) => {
         const at = new Date().toISOString()
         const device = getDevice()
-        const purchase: PurchaseRecord = { ...input, deviceId: device.id, deviceName: device.name || `Device ${device.id.slice(0, 4).toUpperCase()}`, at }
+        let receiptNo = 1
+        for (const b of get().bills) {
+          const rec = b.record ?? b.items[0]?.record
+          if (rec?.type === 'purchase') receiptNo = Math.max(receiptNo, (rec.purchase.receiptNo ?? 0) + 1)
+        }
+        const purchase: PurchaseRecord = {
+          ...input,
+          name: input.name.trim(),
+          barcode: input.barcode.trim(),
+          receiptNo,
+          deviceId: device.id,
+          deviceName: device.name || `Device ${device.id.slice(0, 4).toUpperCase()}`,
+          at,
+        }
         const qty = Math.max(1, safeNum(input.purchaseQty ?? 1, 1))
         const total = Math.round(((input.purchasePrice ?? input.price) || 0) * qty * 100) / 100
-        const row = recordBill('purchase', { type: 'purchase', purchase }, total, input.name, at)
-        set((s) => ({ bills: [row, ...s.bills] }))
+        const productPatch = {
+          name: purchase.name,
+          price: Math.max(0, safeNum(purchase.price)),
+          barcode: purchase.barcode,
+          letterCode: purchase.letterCode,
+          warranty: purchase.warranty ?? '',
+          warrantyEnd: purchase.warrantyEnd,
+          labelSettings: purchase.labelSettings,
+          extraLines: purchase.extraLines,
+          dealer: purchase.dealer,
+          purchaseDate: purchase.purchaseDate,
+          purchaseRate: purchase.purchasePrice,
+        }
+        const existing = get().products.find(
+          (p) =>
+            (p.barcode && p.barcode === purchase.barcode) ||
+            p.name.trim().toLowerCase() === purchase.name.toLowerCase(),
+        )
+        if (existing) get().updateProduct(existing.id, productPatch)
+        else get().addProduct({ ...productPatch, unit: 'piece' as const })
+
+        const row = recordBill('purchase', { type: 'purchase', purchase }, total, purchase.name, at)
+        const logEntry: BarcodeLogEntry = {
+          id: uid(),
+          name: purchase.name,
+          price: purchase.price,
+          barcode: purchase.barcode,
+          unit: 'piece',
+          qty: 1,
+          at,
+          letterCode: purchase.letterCode,
+          warranty: purchase.warranty,
+          warrantyEnd: purchase.warrantyEnd,
+          labelSettings: purchase.labelSettings,
+          dealer: purchase.dealer,
+          purchaseDate: purchase.purchaseDate,
+          purchaseRate: purchase.purchasePrice,
+          extraLines: purchase.extraLines,
+        }
+        set((s) => ({
+          bills: [row, ...s.bills],
+          barcodeLog: [logEntry, ...s.barcodeLog].slice(0, 500),
+        }))
+        return row
       },
+
+      deletePurchaseRecord: (billId) =>
+        set((s) => ({ bills: s.bills.filter((b) => b.id !== billId) })),
 
       addExpenseEntry: ({ kind, amount, note, at: atInput }) => {
         const at = atInput ?? new Date().toISOString()

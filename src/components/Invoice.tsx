@@ -29,17 +29,22 @@ export default function Invoice({ bill, settings }: { bill: Bill; settings: Sett
     <table><thead><tr>{[label('#','#'), label('Item Details','تفصیل'), label('Qty','تعداد'), label('Price','قیمت'), label('Dis.','رعایت'), label('Amount','رقم')].map(v => <th key={v}>{v}</th>)}</tr></thead>
       <tbody>{bill.items.map((item, i) => <tr key={i}><td>{i + 1}</td><td>{item.name}</td><td>{num(item.qty)}{item.unit !== 'piece' && ' ' + unitLabel(item.unit, settings.language)}</td><td>{num(item.price)}</td><td>{num(lineDiscount(item))}</td><td>{num(item.amount)}</td></tr>)}</tbody>
     </table>
-    <div className="invoice-summary"><div>{label('Total Quantity','کل تعداد')}<br/><b>{num(bill.items.reduce((sum, item) => sum + item.qty, 0))}</b></div>
-      <dl>{[
+    <div className="invoice-totals">
+      <div><span>{label('Total Quantity','کل تعداد')}</span><b>{num(bill.items.reduce((sum, item) => sum + item.qty, 0))}</b></div>
+      {[
         ...(bill.discountAmount ? [
           [label('Subtotal', 'کل'), bill.subtotal] as const,
           [label('Discount', 'رعایت'), bill.discountAmount] as const,
         ] : []),
-        [label('Total Amount', 'کل رقم'), bill.total],
-        [label('Received Amount', 'وصول شدہ رقم'), received],
-        [label('Previous Balance', 'پچھلا بقایا'), previous],
-        [label('Current Balance', 'موجودہ بقایا'), balance + previous],
-      ].map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{num(Number(value))}</dd></div>)}</dl>
+        [label('Total Amount', 'کل رقم'), bill.total] as const,
+        [label('Received Amount', 'وصول شدہ رقم'), received] as const,
+        [label('Previous Balance', 'پچھلا بقایا'), previous] as const,
+        [label('Current Balance', 'موجودہ بقایا'), balance + previous] as const,
+      ].map(([key, value], index, rows) => (
+        <div key={key} className={index === rows.length - 1 || (bill.discountAmount ? index === 2 : index === 0) ? 'invoice-total-strong' : undefined}>
+          <span>{key}</span><b>{num(Number(value))}</b>
+        </div>
+      ))}
     </div>
     <p>{label('Remarks','ریمارکس')}: {details?.remarks}</p>
     {settings.reminderPhones && (

@@ -97,7 +97,7 @@ button:disabled { opacity: 0.45; }
 .invoice-paper header .invoice-japan + div { font-size:17px; line-height:1.25; }
 .invoice-paper header img { max-height:48px; max-width:120px; margin:0 auto 4px; }
 .invoice-paper h2 { font:bold 1.15em Georgia,serif; text-decoration:underline; margin:8px 0; }
-.invoice-pair, .invoice-summary dl div { display:flex; justify-content:space-between; gap:6px; }
+.invoice-pair, .invoice-totals div { display:flex; justify-content:space-between; gap:6px; }
 .invoice-paper table { width:100%; border-collapse:separate; border-spacing:0; table-layout:fixed; margin:5px 0; }
 .invoice-paper thead th { font-weight:bold; border-block:1.5px solid; border-bottom-width:2.5px; border-inline-start:1px solid; padding:4px 2px; }
 .invoice-paper thead th:first-child { border-inline-start:1.5px solid; border-start-start-radius:6px; border-end-start-radius:6px; }
@@ -112,10 +112,10 @@ button:disabled { opacity: 0.45; }
 .invoice-paper th:nth-child(5), .invoice-paper td:nth-child(5) { width:10%; }
 .invoice-paper th:nth-child(6), .invoice-paper td:nth-child(6) { width:21%; padding-inline-end:3px; }
 .invoice-paper td:nth-child(n+3), .invoice-paper th:nth-child(n+3) { text-align:end; }
-.invoice-summary { display:grid; grid-template-columns:1fr 2fr; gap:3px; align-items:start; }
-.invoice-summary > div, .invoice-summary dl { border:1px solid; padding:4px; }
-.invoice-summary dl div:first-child, .invoice-summary dl div:last-child { font-weight:bold; }
-.invoice-summary dl div:nth-child(2), .invoice-summary dl div:last-child { border-top:1px solid; margin-top:3px; padding-top:3px; }
+.invoice-totals { margin-top:5px; border-top:1px solid; }
+.invoice-totals > div { padding:3px 2px; border-bottom:1px solid #bbb; }
+.invoice-totals > div:first-child { font-weight:bold; }
+.invoice-totals .invoice-total-strong { font-weight:bold; border-top:1.5px solid; border-bottom:1.5px solid; }
 .invoice-paper p { border-top:2px solid; margin:6px 0 12px; }
 .invoice-paper footer { font-weight:bold; margin:8px 0; }
 .invoice-credit { display:block; margin-top:4px; color:#606060; font-size:0.75em; font-weight:400; }
