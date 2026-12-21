@@ -397,7 +397,7 @@ export default function Barcodes({ original }: { original?: BarcodeLogEntry }) {
   }
   return <section className="p-4 max-w-xl mx-auto">
     <h1 className="text-xl font-bold mb-4">{t('generateBarcode')}</h1>
-    <div className="mb-4">
+    {(products.length > 0 || barcodeLog.length > 0) && <div className="mb-4">
       <div className="relative">
         <input
           type="search"
@@ -596,7 +596,7 @@ export default function Barcodes({ original }: { original?: BarcodeLogEntry }) {
           )}
         </>
       )}
-    </div>
+    </div>}
     <form ref={formRef} onSubmit={generate} onChange={() => setMessage('')} className="card-ios p-4 grid gap-3 scroll-mt-28">
       {isEditing && (
         <div className="flex items-center justify-between gap-3 rounded-xl border border-primary/40 bg-primary/10 px-3 py-2">

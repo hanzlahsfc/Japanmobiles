@@ -55,6 +55,12 @@ export default function App() {
   useEffect(() => { resumeSession() }, [resumeSession])
 
   useEffect(() => {
+    const run = () => useStore.getState().cleanupPurchaseProducts()
+    run()
+    return useStore.persist.onFinishHydration?.(run)
+  }, [])
+
+  useEffect(() => {
     if (sessionUserId) void ensureCloudAccountForCurrentShop()
   }, [sessionUserId])
 

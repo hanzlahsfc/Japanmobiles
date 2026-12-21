@@ -508,6 +508,9 @@ export async function syncNow(): Promise<{ ok: boolean; error?: string }> {
         applyingRemote = false
       }
     }
+    // Old versions stored purchase items as products; drop those so purchases
+    // live only in the Purchased Items feed.
+    useStore.getState().cleanupPurchaseProducts()
 
     // Push local-only + pending dirty changes and deletes up to Supabase
     const afterMerge = useStore.getState()

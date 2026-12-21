@@ -2,7 +2,7 @@
 import { invoiceTotals, lineAmount, useStore } from '../store'
 import { useLang } from '../useLang'
 import { fmt, formatBillDate } from '../lib/bill'
-import { customersFromBills, findCustomerInfo, isSaleBill } from '../lib/records'
+import { customersFromBills, findCustomerInfo, isSaleBill, purchaseRecords } from '../lib/records'
 import { contactErrorMessage, contactPickerNote, contactsSupported, pickContacts } from '../lib/contacts'
 import ReceiptModal from './ReceiptModal'
 import type { Bill, CartLine } from '../types'
@@ -43,8 +43,23 @@ export default function ReceiptEditor({ original, onDone }: { original?: Bill; o
   const [customerPhone, setCustomerPhone] = useState(original?.customerPhone ?? '')
   const [contactMsg, setContactMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
   const bills = useStore(s => s.bills)
+  const products = useStore(s => s.products)
   const billSeq = useStore(s => s.billSeq)
   const customerList = useMemo(() => customersFromBills(bills), [bills])
+  const itemSuggestions = useMemo(() => {
+    const map = new Map<string, { name: string; price: number; barcode: string }>()
+    for (const { purchase } of purchaseRecords(bills)) {
+      const key = purchase.name.trim().toLowerCase()
+      if (!key) continue
+      map.set(key, { name: purchase.name.trim(), price: purchase.price, barcode: purchase.barcode })
+    }
+    for (const p of products) {
+      const key = p.name.trim().toLowerCase()
+      if (!key || map.has(key)) continue
+      map.set(key, { name: p.name, price: p.price, barcode: p.barcode })
+    }
+    return [...map.values()]
+  }, [bills, products])
   const ensureCustomer = useStore(s => s.ensureCustomer)
   const [method, setMethod] = useState<'cash' | 'qr' | 'credit'>(
     original?.payMethod === 'qr' || original?.payMethod === 'credit' ? original.payMethod : 'cash'
@@ -94,6 +109,17 @@ export default function ReceiptEditor({ original, onDone }: { original?: Bill; o
       })
     } catch (err) {
       setContactMsg({ kind: 'err', text: contactErrorMessage(err, ur) })
+    }
+  }
+
+  const onItemNameChange = (value: string) => {
+    setName(value)
+    const needle = value.trim().toLowerCase()
+    if (!needle) return
+    const match = itemSuggestions.find(i => i.name.toLowerCase() === needle || (i.barcode && i.barcode.toLowerCase() === needle))
+    if (match) {
+      if (match.name.toLowerCase() !== needle) setName(match.name)
+      setPrice(String(match.price))
     }
   }
 
@@ -232,7 +258,11 @@ export default function ReceiptEditor({ original, onDone }: { original?: Bill; o
       )}
     </div>
     <form onSubmit={addLine} className="card-ios p-4 grid gap-3">
-      <label>{t('name')}<input className={field} value={name} onChange={e => setName(e.target.value)} required /></label>
+      <label>{t('name')}<input className={field} list="receipt-items" value={name} onChange={e => onItemNameChange(e.target.value)} required />
+        <datalist id="receipt-items">
+          {itemSuggestions.map(i => <option key={i.name} value={i.name}>{i.price ? `${settings.currency} ${i.price}` : ''}</option>)}
+        </datalist>
+      </label>
       <div className="grid grid-cols-3 gap-2">
         <label>{t('price')} ({settings.currency})<input className={field} type="number" min="0" step="0.01" value={price} onChange={e => setPrice(e.target.value)} required /></label>
         <label>{t('qty')}<input className={field} type="number" min="1" step="1" value={qty} onChange={e => setQty(e.target.value)} required /></label>

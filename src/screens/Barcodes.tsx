@@ -1,13 +1,21 @@
 import { useMemo, useState, type FormEvent } from 'react'
+import { createPortal, flushSync } from 'react-dom'
 import { useStore } from '../store'
 import { useLang } from '../useLang'
 import { randomBarcode } from '../lib/labels'
 import { formatBillDate } from '../lib/bill'
 import { purchaseRecords } from '../lib/records'
+import { toast } from '../lib/toast'
+import { renderTag } from '../lib/tag'
+import { printTags } from '../lib/labelpos'
+import { anyPrinterConnected, connectBluetoothPrinter, isAndroidBrowser, isIOS } from '../lib/printer'
+import { btSupported } from '../lib/blepos'
 import BarcodeEditor from '../components/BarcodeEditor'
 import LabelPrinter from '../components/LabelPrinter'
 import PurchaseReceipt from '../components/PurchaseReceipt'
 import type { BarcodeLogEntry, Bill, PurchaseRecord } from '../types'
+
+type PrintJob = { canvas: HTMLCanvasElement; image: string; name: string }
 
 type BarcodeTab = 'purchase' | 'items' | 'create' | 'label'
 
@@ -186,6 +194,65 @@ function PurchasedItems({
   const settings = useStore((s) => s.settings)
   const deletePurchaseRecord = useStore((s) => s.deletePurchaseRecord)
   const [query, setQuery] = useState('')
+  const [copies, setCopies] = useState<Record<string, number>>({})
+  const [printImages, setPrintImages] = useState<string[]>([])
+  const [printing, setPrinting] = useState(false)
+  const [message, setMessage] = useState('')
+  const copiesOf = (id: string) => {
+    const n = Math.floor(copies[id] ?? 1)
+    return Number.isFinite(n) && n > 0 ? n : 1
+  }
+  const browserPrint = (jobs: PrintJob[]) => {
+    flushSync(() => setPrintImages(jobs.map((job) => job.image)))
+    document.body.classList.add('label-print')
+    window.print()
+  }
+  const printJobs = async (jobs: PrintJob[]) => {
+    if (jobs.length === 0 || printing) return
+    setPrinting(true)
+    try {
+      const directBt = btSupported && (isAndroidBrowser() || isIOS())
+      if (directBt && settings.labelOutput !== 'speedx-usb') {
+        try {
+          await connectBluetoothPrinter()
+          await printTags(jobs.map((job) => job.canvas), 'speedx-ble')
+        } catch (err) {
+          console.warn('BLE label print failed, using browser print', err)
+          toast(t('printFallback'))
+          browserPrint(jobs)
+        }
+      } else if (settings.labelOutput?.startsWith('speedx-') || (settings.labelOutput !== 'driver' && anyPrinterConnected())) {
+        try {
+          await printTags(jobs.map((job) => job.canvas), settings.labelOutput)
+        } catch (err) {
+          console.warn('Label print failed, using browser print', err)
+          toast(isIOS() && !btSupported ? t('iosBtPrint') : t('printFallback'))
+          browserPrint(jobs)
+        }
+      } else {
+        if (isIOS() && !btSupported) toast(t('iosBtPrint'))
+        browserPrint(jobs)
+      }
+    } catch (err) {
+      setMessage(String(err))
+    } finally {
+      document.body.classList.remove('label-print')
+      setPrinting(false)
+      setPrintImages([])
+    }
+  }
+  const printPurchaseLabel = (billId: string, purchase: PurchaseRecord) => {
+    if (printing) return
+    try {
+      const entry = purchaseToLabelEntry(purchase)
+      const canvas = renderTag(entry, { ...settings, ...entry.labelSettings }, new Date(entry.at))
+      const image = canvas.toDataURL()
+      const count = copiesOf(billId)
+      void printJobs(Array.from({ length: count }, () => ({ canvas, image, name: entry.name })))
+    } catch (err) {
+      setMessage(String(err))
+    }
+  }
 
   const purchases = useMemo(
     () => purchaseRecords(bills).sort((a, b) => b.purchase.at.localeCompare(a.purchase.at)),
@@ -205,6 +272,7 @@ function PurchasedItems({
   })
 
   return (
+    <>
     <div>
       <div className="mb-3">
         <h2 className="text-lg font-bold">{ur ? 'خریداری اشیاء' : 'Purchased items'}</h2>
@@ -250,7 +318,26 @@ function PurchasedItems({
                 <div><span className="font-semibold">{ur ? 'ریٹ' : 'Rate'}:</span> {rate.toLocaleString('en-PK')}</div>
                 <div><span className="font-semibold">{ur ? 'فروخت قیمت' : 'Selling'}:</span> {purchase.price.toLocaleString('en-PK')}</div>
               </div>
-              <div className="mt-2 flex flex-wrap gap-2">
+              <div className="mt-2 flex flex-wrap items-end gap-2">
+                <label className="grid gap-0.5 text-[11px] font-semibold text-muted-foreground">
+                  {t('qty')}
+                  <input
+                    type="number"
+                    min={1}
+                    max={999}
+                    value={copiesOf(bill.id)}
+                    onChange={(e) => setCopies((prev) => ({ ...prev, [bill.id]: Math.max(1, Math.min(999, Math.floor(Number(e.target.value)) || 1)) }))}
+                    className="w-16 rounded-lg border border-border bg-card px-2 py-1 text-center text-sm font-bold text-foreground"
+                  />
+                </label>
+                <button
+                  type="button"
+                  disabled={printing}
+                  onClick={() => printPurchaseLabel(bill.id, purchase)}
+                  className="rounded-lg bg-primary px-3 py-1.5 text-[11px] font-bold text-white disabled:opacity-40"
+                >
+                  {ur ? 'لیبل پرنٹ کریں' : 'Print label'}
+                </button>
                 <button
                   type="button"
                   onClick={() => onView(bill)}
@@ -261,7 +348,7 @@ function PurchasedItems({
                 <button
                   type="button"
                   onClick={() => onCreateLabel(purchaseToLabelEntry(purchase))}
-                  className="rounded-lg bg-primary px-3 py-1.5 text-[11px] font-bold text-white"
+                  className="rounded-lg border border-border px-3 py-1.5 text-[11px] font-bold text-primary"
                 >
                   {ur ? 'لیبل بنائیں' : 'Create label'}
                 </button>
@@ -287,6 +374,17 @@ function PurchasedItems({
         )}
       </ul>
     </div>
+    {message && <p role="alert" className="mt-3 text-xs text-destructive">{message}</p>}
+    {printImages.length > 0 && createPortal(
+      <div id="label-print">
+        <style>{'@media print { @page { size: 50mm 30mm; margin: 0 } }'}</style>
+        {printImages.map((image, index) => (
+          <img key={index} src={image} alt="" />
+        ))}
+      </div>,
+      document.body,
+    )}
+    </>
   )
 }
 

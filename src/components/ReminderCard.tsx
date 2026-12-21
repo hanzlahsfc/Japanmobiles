@@ -19,7 +19,6 @@ export default function ReminderCard({
   const japanHeading = /^japan(?:\s*mobiles?(?:\s*&\s*accessories)?)?$/i.test(shop.trim())
   const num = (n: number) => n.toLocaleString('en-PK', { maximumFractionDigits: 2 })
   const dateStr = [date.getDate(), date.getMonth() + 1, date.getFullYear()].join('/')
-  const bankLine = [settings.bankName, settings.bankIban].filter(Boolean).join(' ')
   const owes = balance > 0 // customer owes the shop
   const advance = balance < 0 // shop owes the customer (advance / overpaid)
 
@@ -55,7 +54,7 @@ export default function ReminderCard({
         </div>
 
         <div className="mt-3">
-          <div className="text-xs font-bold text-gray-600 uppercase tracking-wide">{owes ? 'Outstanding balance' : balanceLabel(balance)}</div>
+          <div className="text-xs font-bold text-gray-600 uppercase tracking-wide">{owes ? 'Payable Amount (Outstanding Balance)' : balanceLabel(balance)}</div>
           <div className="text-3xl font-extrabold" style={{ color: owes ? '#b91c1c' : advance ? '#0f766e' : '#111827' }}>
             {advance ? '− ' : ''}Rs {num(Math.abs(balance))}
           </div>
@@ -64,7 +63,8 @@ export default function ReminderCard({
         <div className="mt-4 text-sm font-semibold text-black space-y-1.5">
           <div>Date: {dateStr}</div>
           <div>Send by: {shop}</div>
-          {bankLine && <div>Bank Account: {bankLine}</div>}
+          {settings.bankName && <div>Bank Name: {settings.bankName}</div>}
+          {settings.bankIban && <div>Bank Account: {settings.bankIban}</div>}
           {settings.bankTitle && <div>Account Title: {settings.bankTitle}</div>}
         </div>
 

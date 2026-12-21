@@ -4,6 +4,7 @@ import { idbStorage } from './lib/idb'
 import { hashPin } from './lib/auth'
 import { getDevice } from './lib/device'
 import { normalizePhone } from './lib/contacts'
+import { purchaseRecords } from './lib/records'
 import type { BarcodeLogEntry, Bill, CartLine, CustomerProfile, ExpenseKind, LedgerEntry, Product, ProductDetails, PurchaseRecord, Settings, ShopUser, Unit } from './types'
 
 const uid = () => Math.random().toString(36).slice(2, 10)
@@ -68,6 +69,7 @@ interface State {
   deleteCustomer: (customerId: string) => void
   addPurchaseRecord: (input: Omit<PurchaseRecord, 'deviceId' | 'deviceName' | 'at'>) => Bill
   deletePurchaseRecord: (billId: string) => void
+  cleanupPurchaseProducts: () => void
   addExpenseEntry: (input: { kind: ExpenseKind; amount: number; note?: string; at?: string }) => void
   deleteExpenseEntry: (billId: string) => void
   logBarcodes: (entries: Omit<BarcodeLogEntry, 'id' | 'at'>[]) => void
@@ -696,50 +698,47 @@ export const useStore = create<State>()(
         }
         const qty = Math.max(1, safeNum(input.purchaseQty ?? 1, 1))
         const total = Math.round(((input.purchasePrice ?? input.price) || 0) * qty * 100) / 100
-        const productPatch = {
-          name: purchase.name,
-          price: Math.max(0, safeNum(purchase.price)),
-          barcode: purchase.barcode,
-          letterCode: purchase.letterCode,
-          warranty: purchase.warranty ?? '',
-          warrantyEnd: purchase.warrantyEnd,
-          labelSettings: purchase.labelSettings,
-          extraLines: purchase.extraLines,
-          dealer: purchase.dealer,
-          purchaseDate: purchase.purchaseDate,
-          purchaseRate: purchase.purchasePrice,
-        }
-        const existing = get().products.find(
-          (p) =>
-            (p.barcode && p.barcode === purchase.barcode) ||
-            p.name.trim().toLowerCase() === purchase.name.toLowerCase(),
-        )
-        if (existing) get().updateProduct(existing.id, productPatch)
-        else get().addProduct({ ...productPatch, unit: 'piece' as const })
-
+        // Purchases live in the Purchased Items feed (bills), not in the saved
+        // barcode products list, so the Create Barcode page stays label-only.
         const row = recordBill('purchase', { type: 'purchase', purchase }, total, purchase.name, at)
-        const logEntry: BarcodeLogEntry = {
-          id: uid(),
-          name: purchase.name,
-          price: purchase.price,
-          barcode: purchase.barcode,
-          unit: 'piece',
-          qty: 1,
-          at,
-          letterCode: purchase.letterCode,
-          warranty: purchase.warranty,
-          warrantyEnd: purchase.warrantyEnd,
-          labelSettings: purchase.labelSettings,
-          dealer: purchase.dealer,
-          purchaseDate: purchase.purchaseDate,
-          purchaseRate: purchase.purchasePrice,
-          extraLines: purchase.extraLines,
-        }
-        set((s) => ({
-          bills: [row, ...s.bills],
-          barcodeLog: [logEntry, ...s.barcodeLog].slice(0, 500),
-        }))
+        set((s) => ({ bills: [row, ...s.bills] }))
         return row
+      },
+
+      cleanupPurchaseProducts: () => {
+        const s = get()
+        const purchases = purchaseRecords(s.bills)
+        if (!purchases.length) return
+        const keys = new Set<string>()
+        for (const { purchase } of purchases) {
+          if (purchase.barcode) keys.add('b:' + purchase.barcode.trim().toLowerCase())
+          if (purchase.name) keys.add('n:' + purchase.name.trim().toLowerCase())
+        }
+        const details = s.settings.productDetails ?? {}
+        const isPurchaseDerived = (p: Product) => {
+          const extra = details[p.id]
+          const hasPurchaseInfo = Boolean(
+            p.purchaseDate || p.dealer || p.purchaseRate !== undefined ||
+            extra?.purchaseDate || extra?.dealer || extra?.purchaseRate !== undefined,
+          )
+          if (!hasPurchaseInfo) return false
+          return keys.has('b:' + (p.barcode ?? '').trim().toLowerCase()) || keys.has('n:' + p.name.trim().toLowerCase())
+        }
+        const removedIds = s.products.filter(isPurchaseDerived).map((p) => p.id)
+        if (!removedIds.length) return
+        const removed = new Set(removedIds)
+        const productDetails = { ...details }
+        for (const id of removedIds) delete productDetails[id]
+        const barcodeLog = s.barcodeLog.filter((entry) => {
+          const barcodeKey = 'b:' + (entry.barcode ?? '').trim().toLowerCase()
+          const nameKey = 'n:' + entry.name.trim().toLowerCase()
+          return !(keys.has(barcodeKey) || keys.has(nameKey))
+        })
+        set({
+          products: s.products.filter((p) => !removed.has(p.id)),
+          barcodeLog,
+          settings: { ...s.settings, productDetails },
+        })
       },
 
       deletePurchaseRecord: (billId) =>
