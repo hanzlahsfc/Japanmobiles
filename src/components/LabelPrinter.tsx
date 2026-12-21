@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import { useStore } from '../store'
 import { useLang } from '../useLang'
@@ -7,14 +7,19 @@ import { renderTag } from '../lib/tag'
 import { printTags } from '../lib/labelpos'
 import { anyPrinterConnected, connectBluetoothPrinter, isAndroidBrowser, isIOS } from '../lib/printer'
 import { btSupported } from '../lib/blepos'
-import type { Product } from '../types'
+import { formatBillDate } from '../lib/bill'
+import type { BarcodeLogEntry, Product } from '../types'
 
 type LabelJob = { canvas: HTMLCanvasElement; image: string; name: string }
+type LabelItem = Product | BarcodeLogEntry
+type HistoryItem = { key: string; item: LabelItem; saved: boolean }
 
 export default function LabelPrinter() {
   const { t, lang } = useLang()
   const settings = useStore((s) => s.settings)
   const products = useStore((s) => s.products)
+  const barcodeLog = useStore((s) => s.barcodeLog)
+  const deleteProduct = useStore((s) => s.deleteProduct)
   const [query, setQuery] = useState('')
   const [picked, setPicked] = useState<Record<string, boolean>>({})
   const [copies, setCopies] = useState<Record<string, number>>({})
@@ -23,19 +28,32 @@ export default function LabelPrinter() {
   const [message, setMessage] = useState('')
   const ur = lang === 'ur'
 
+  const historyItems = useMemo<HistoryItem[]>(() => {
+    const list: HistoryItem[] = products.map((p) => ({ key: `saved:${p.id}`, item: p, saved: true }))
+    const savedIds = new Set(products.map((p) => p.id))
+    const savedBarcodes = new Set(products.map((p) => p.barcode).filter(Boolean))
+    for (const entry of barcodeLog) {
+      if (savedIds.has(entry.id)) continue
+      if (entry.barcode && savedBarcodes.has(entry.barcode)) continue
+      list.push({ key: `log:${entry.id}`, item: entry, saved: false })
+    }
+    return list
+  }, [products, barcodeLog])
+
   const q = query.trim().toLowerCase()
-  const filtered = products.filter(
-    (p) =>
+  const filtered = historyItems.filter(
+    ({ item }) =>
       !q ||
-      p.name.toLowerCase().includes(q) ||
-      p.barcode.toLowerCase().includes(q) ||
-      String(p.price).includes(q),
+      item.name.toLowerCase().includes(q) ||
+      item.barcode.toLowerCase().includes(q) ||
+      String(item.price).includes(q),
   )
-  const copiesOf = (id: string) => {
-    const n = Math.floor(copies[id] ?? 1)
+  const copiesOf = (key: string) => {
+    const n = Math.floor(copies[key] ?? 1)
     return Number.isFinite(n) && n > 0 ? n : 1
   }
-  const selectedCount = filtered.reduce((total, p) => (picked[p.id] ? total + copiesOf(p.id) : total), 0)
+  const selectedCount = filtered.reduce((total, { key }) => (picked[key] ? total + copiesOf(key) : total), 0)
+  const atOf = (item: LabelItem) => ('at' in item ? new Date(item.at) : new Date())
 
   const browserPrint = (jobs: LabelJob[]) => {
     flushSync(() => setPrintImages(jobs.map((job) => job.image)))
@@ -78,12 +96,12 @@ export default function LabelPrinter() {
     }
   }
 
-  const buildJobs = (items: { product: Product; copies: number }[]): LabelJob[] => {
+  const buildJobs = (items: { item: LabelItem; copies: number }[]): LabelJob[] => {
     const jobs: LabelJob[] = []
-    for (const { product, copies: count } of items) {
-      const canvas = renderTag(product, { ...settings, ...product.labelSettings }, new Date())
+    for (const { item, copies: count } of items) {
+      const canvas = renderTag(item, { ...settings, ...item.labelSettings }, atOf(item))
       const image = canvas.toDataURL()
-      for (let i = 0; i < count; i++) jobs.push({ canvas, image, name: product.name })
+      for (let i = 0; i < count; i++) jobs.push({ canvas, image, name: item.name })
     }
     return jobs
   }
@@ -91,30 +109,30 @@ export default function LabelPrinter() {
   const printSelected = () => {
     if (printing || selectedCount === 0) return
     try {
-      const items = filtered.filter((p) => picked[p.id]).map((product) => ({ product, copies: copiesOf(product.id) }))
+      const items = filtered.filter(({ key }) => picked[key]).map(({ key, item }) => ({ item, copies: copiesOf(key) }))
       void printJobs(buildJobs(items))
     } catch (err) {
       setMessage(String(err))
     }
   }
 
-  const printOne = (product: Product) => {
+  const printOne = (item: LabelItem, key: string) => {
     if (printing) return
     try {
-      void printJobs(buildJobs([{ product, copies: copiesOf(product.id) }]))
+      void printJobs(buildJobs([{ item, copies: copiesOf(key) }]))
     } catch (err) {
       setMessage(String(err))
     }
   }
 
-  const allPicked = filtered.length > 0 && filtered.every((p) => picked[p.id])
+  const allPicked = filtered.length > 0 && filtered.every(({ key }) => picked[key])
 
   return (
     <section className="max-w-xl mx-auto">
       <div className="mb-3">
-        <h2 className="text-lg font-bold">{ur ? 'لیبل بنائیں' : 'Create label'}</h2>
+        <h2 className="text-lg font-bold">{ur ? 'بارکوڈ ہسٹری' : 'Barcode History'}</h2>
         <p className="text-xs text-muted-foreground mt-0.5">
-          {ur ? 'محفوظ اشیاء منتخب کریں، تعداد لکھیں اور لیبل پرنٹ کریں۔' : 'Pick saved items, set copies and print labels.'}
+          {ur ? 'ہر پرنٹ یا بنائی گئی لیبل یہاں محفوظ ہوتی ہے۔' : 'Every label printed or generated is saved here.'}
         </p>
       </div>
 
@@ -131,7 +149,7 @@ export default function LabelPrinter() {
       <div className="flex flex-wrap items-center gap-2 mb-3">
         <button
           type="button"
-          onClick={() => setPicked(allPicked ? {} : Object.fromEntries(filtered.map((p) => [p.id, true])))}
+          onClick={() => setPicked(allPicked ? {} : Object.fromEntries(filtered.map(({ key }) => [key, true])))}
           className="rounded-xl border border-border bg-card px-3 py-2 text-xs font-bold text-primary"
         >
           {allPicked ? (ur ? 'سب ہٹائیں' : 'Clear all') : (ur ? 'سب منتخب کریں' : 'Select all')}
@@ -147,24 +165,38 @@ export default function LabelPrinter() {
       </div>
 
       <ul className="space-y-2">
-        {filtered.map((product) => (
-          <li key={product.id} className="card-ios p-3 flex items-start gap-3">
+        {filtered.map(({ key, item, saved }) => (
+          <li key={key} className="card-ios p-3 flex items-start gap-3">
             <input
               type="checkbox"
-              checked={!!picked[product.id]}
-              onChange={(e) => setPicked((prev) => ({ ...prev, [product.id]: e.target.checked }))}
+              checked={!!picked[key]}
+              onChange={(e) => setPicked((prev) => ({ ...prev, [key]: e.target.checked }))}
               aria-label={ur ? 'منتخب کریں' : 'Select'}
               className="mt-1 h-5 w-5 accent-primary"
             />
             <div className="flex-1 min-w-0">
-              <div className="font-semibold text-sm truncate">{product.name}</div>
+              <div className="font-semibold text-sm truncate">{item.name}</div>
               <div className="text-xs text-muted-foreground">
-                {product.barcode} · {settings.currency} {product.price.toLocaleString('en-PK')}
+                {item.barcode} · {settings.currency} {item.price.toLocaleString('en-PK')}
               </div>
-              {product.dealer && (
+              {saved && item.dealer && (
                 <div className="mt-0.5 text-[11px] text-muted-foreground/90">
-                  {ur ? 'ڈیلر' : 'Dealer'}: {product.dealer}
+                  {ur ? 'ڈیلر' : 'Dealer'}: {item.dealer}
                 </div>
+              )}
+              {'at' in item && item.at && (
+                <div className="mt-0.5 text-[11px] text-muted-foreground/90">{formatBillDate(item.at)}</div>
+              )}
+              {saved && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (confirm(ur ? 'یہ بارکوڈ ہسٹری سے حذف کریں؟' : 'Delete this item from history?')) deleteProduct(item.id)
+                  }}
+                  className="mt-2 rounded-lg border border-border px-2.5 py-1 text-[11px] font-bold text-destructive"
+                >
+                  {t('delete')}
+                </button>
               )}
             </div>
             <div className="grid gap-1 text-[11px] font-semibold text-muted-foreground justify-items-center">
@@ -174,15 +206,15 @@ export default function LabelPrinter() {
                   type="number"
                   min={1}
                   max={999}
-                  value={copiesOf(product.id)}
-                  onChange={(e) => setCopies((prev) => ({ ...prev, [product.id]: Math.max(1, Math.min(999, Math.floor(Number(e.target.value)) || 1)) }))}
+                  value={copiesOf(key)}
+                  onChange={(e) => setCopies((prev) => ({ ...prev, [key]: Math.max(1, Math.min(999, Math.floor(Number(e.target.value)) || 1)) }))}
                   className="w-16 rounded-lg border border-border bg-card px-2 py-1 text-center text-sm font-bold text-foreground"
                 />
               </label>
               <button
                 type="button"
                 disabled={printing}
-                onClick={() => printOne(product)}
+                onClick={() => printOne(item, key)}
                 className="rounded-lg bg-primary px-2.5 py-1.5 text-[11px] font-bold text-white disabled:opacity-40"
               >
                 {t('print')}
@@ -192,7 +224,7 @@ export default function LabelPrinter() {
         ))}
         {filtered.length === 0 && (
           <li className="text-center text-muted-foreground text-sm py-8 card-ios">
-            {q ? (ur ? 'کوئی نتیجہ نہیں' : 'No results') : (ur ? 'ابھی کوئی محفوظ بارکوڈ نہیں' : 'No saved barcodes yet')}
+            {q ? (ur ? 'کوئی نتیجہ نہیں' : 'No results') : (ur ? 'ابھی کوئی بارکوڈ نہیں بنا' : 'No barcodes generated yet')}
           </li>
         )}
       </ul>

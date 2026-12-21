@@ -8,6 +8,7 @@ import { connectBluetoothPrinter, isAndroidBrowser, isIOS, receiptPrinterConnect
 import { btSupported } from '../lib/blepos'
 import { useLang } from '../useLang'
 import { toast } from '../lib/toast'
+import { useBackButton } from '../lib/useBackButton'
 
 export default function ReceiptModal({
   bill,
@@ -27,6 +28,7 @@ export default function ReceiptModal({
   const [printed, setPrinted] = useState(false)
   const [printing, setPrinting] = useState(false)
   const [printNote, setPrintNote] = useState<{ billId: string; kind: 'ok' | 'err'; text: string } | null>(null)
+  useBackButton(!!bill, onClose)
 
   useEffect(() => {
     if (!printed) return

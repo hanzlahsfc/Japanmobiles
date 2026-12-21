@@ -12,8 +12,7 @@ import { anyPrinterConnected, connectBluetoothPrinter, isAndroidBrowser, isIOS }
 import { btSupported } from '../lib/blepos'
 import BarcodeEditor from '../components/BarcodeEditor'
 import LabelPrinter from '../components/LabelPrinter'
-import PurchaseReceipt from '../components/PurchaseReceipt'
-import type { BarcodeLogEntry, Bill, PurchaseRecord } from '../types'
+import type { BarcodeLogEntry, PurchaseRecord } from '../types'
 
 type PrintJob = { canvas: HTMLCanvasElement; image: string; name: string }
 
@@ -50,78 +49,57 @@ function purchaseToLabelEntry(purchase: PurchaseRecord): BarcodeLogEntry {
   }
 }
 
-function NewPurchase({
-  onSaved,
-  ur,
-}: {
-  onSaved: (bill: Bill) => void
-  ur: boolean
-}) {
+function NewPurchase({ ur }: { ur: boolean }) {
   const { t } = useLang()
   const settings = useStore((s) => s.settings)
   const addPurchaseRecord = useStore((s) => s.addPurchaseRecord)
   const [name, setName] = useState('')
-  const [price, setPrice] = useState('')
   const [purchaseRate, setPurchaseRate] = useState('')
   const [qty, setQty] = useState('1')
   const [dealer, setDealer] = useState('')
   const [purchaseDate, setPurchaseDate] = useState(todayISO)
-  const [barcode, setBarcode] = useState('')
-  const [letterCode, setLetterCode] = useState('')
-  const [warrantyOn, setWarrantyOn] = useState(false)
-  const [warrantyText, setWarrantyText] = useState('')
   const [message, setMessage] = useState('')
+  const [savedMsg, setSavedMsg] = useState('')
 
   const field = 'mt-1 w-full rounded-xl border border-border bg-card px-3 py-2'
   const submit = (event: FormEvent) => {
     event.preventDefault()
     const itemName = name.trim()
-    const selling = Number(price)
     if (!itemName) return setMessage(ur ? 'آئٹم کا نام لکھیں۔' : 'Enter the item name.')
-    if (!Number.isFinite(selling) || selling < 0) return setMessage(ur ? 'درست قیمت لکھیں۔' : 'Enter a valid selling price.')
-    const rate = purchaseRate.trim() !== '' && Number.isFinite(Number(purchaseRate)) ? Number(purchaseRate) : undefined
-    const qtyN = Math.max(1, Math.floor(Number(qty)) || 1)
-    const code = barcode.trim() || randomBarcode()
-    const template = settings.tagTemplate ?? {}
-    const snapshot = {
-      labelSize: settings.labelSize,
-      labelShowPrice: settings.labelShowPrice,
-      tagTemplate: {
-        ...template,
-        warranty: { ...(template.warranty ?? {}), text: warrantyOn ? (warrantyText.trim() || 'Warranty') : '' },
-      },
+    const rateNum = Number(purchaseRate)
+    if (purchaseRate.trim() === '' || !Number.isFinite(rateNum) || rateNum < 0) {
+      return setMessage(ur ? 'درست خریداری قیمت لکھیں۔' : 'Enter a valid purchase rate.')
     }
-    const bill = addPurchaseRecord({
+    const qtyN = Math.max(1, Math.floor(Number(qty)) || 1)
+    const template = settings.tagTemplate ?? {}
+    addPurchaseRecord({
       name: itemName,
-      price: selling,
-      barcode: code,
-      letterCode: letterCode.trim() || undefined,
-      warranty: warrantyOn ? (warrantyText.trim() || 'Warranty') : undefined,
-      labelSettings: snapshot,
+      price: 0,
+      barcode: randomBarcode(),
+      labelSettings: {
+        labelSize: settings.labelSize,
+        labelShowPrice: settings.labelShowPrice,
+        tagTemplate: template,
+      },
       dealer: dealer.trim() || undefined,
       purchaseDate: purchaseDate || undefined,
-      purchasePrice: rate,
+      purchasePrice: rateNum,
       purchaseQty: qtyN,
     })
     // Keep dealer/date for quick entry of the next item from the same dealer.
     setName('')
-    setPrice('')
     setPurchaseRate('')
     setQty('1')
-    setBarcode('')
-    setLetterCode('')
-    setWarrantyOn(false)
-    setWarrantyText('')
     setMessage('')
-    onSaved(bill)
+    setSavedMsg(ur ? 'خریداری محفوظ ہو گئی' : 'Purchase saved')
   }
 
   return (
-    <form onSubmit={submit} onChange={() => setMessage('')} className="card-ios p-4 grid gap-3">
+    <form onSubmit={submit} onChange={() => { setMessage(''); setSavedMsg('') }} className="card-ios p-4 grid gap-3">
       <div>
         <h2 className="text-lg font-bold">{ur ? 'نئی خریداری' : 'New purchase'}</h2>
         <p className="text-xs text-muted-foreground mt-0.5">
-          {ur ? 'خریداری محفوظ کریں، رسید دیکھیں اور لیبل بنائیں۔' : 'Save a purchase, view its receipt and create its label.'}
+          {ur ? 'خریداری محفوظ کریں، آئٹم خریداری اشیاء میں چلا جائے گا۔' : 'Save a purchase; the item goes to Purchased Items.'}
         </p>
       </div>
       <label>
@@ -130,12 +108,12 @@ function NewPurchase({
       </label>
       <div className="grid grid-cols-2 gap-3">
         <label>
-          {ur ? 'فروخت قیمت' : 'Selling price'} ({settings.currency})
-          <input required className={field} type="number" min="0" step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} />
+          {ur ? 'خریداری قیمت' : 'Purchase rate'} ({settings.currency})
+          <input required className={field} type="number" min="0" step="0.01" value={purchaseRate} onChange={(e) => setPurchaseRate(e.target.value)} placeholder="0" />
         </label>
         <label>
-          {ur ? 'خریداری قیمت' : 'Purchase rate'} ({settings.currency})
-          <input className={field} type="number" min="0" step="0.01" value={purchaseRate} onChange={(e) => setPurchaseRate(e.target.value)} placeholder="0" />
+          {t('qty')}
+          <input className={field} type="number" min="1" step="1" value={qty} onChange={(e) => setQty(e.target.value)} />
         </label>
       </div>
       <div className="grid grid-cols-2 gap-3">
@@ -148,33 +126,10 @@ function NewPurchase({
           <input className={field} type="date" value={purchaseDate} onChange={(e) => setPurchaseDate(e.target.value)} />
         </label>
       </div>
-      <div className="grid grid-cols-2 gap-3">
-        <label>
-          {t('qty')}
-          <input className={field} type="number" min="1" step="1" value={qty} onChange={(e) => setQty(e.target.value)} />
-        </label>
-        <label>
-          {t('barcode')}
-          <input className={field} value={barcode} onChange={(e) => setBarcode(e.target.value)} placeholder={ur ? 'خالی چھوڑیں تو خودکار' : 'Leave blank to auto-generate'} />
-        </label>
-      </div>
-      <label>
-        {ur ? 'بارکوڈ کے نیچے حروف' : 'Letters under barcode'}
-        <input className={field} dir="auto" value={letterCode} onChange={(e) => setLetterCode(e.target.value)} placeholder="UCFF ( ZHFF )" />
-      </label>
-      <label className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card px-3 py-2.5 font-semibold cursor-pointer">
-        <span>{t('warranty')}</span>
-        <input type="checkbox" checked={warrantyOn} onChange={(e) => setWarrantyOn(e.target.checked)} className="w-5 h-5 accent-primary" />
-      </label>
-      {warrantyOn && (
-        <label>
-          {ur ? 'وارنٹی متن' : 'Warranty text'}
-          <input className={field} dir="auto" value={warrantyText} onChange={(e) => setWarrantyText(e.target.value)} placeholder="Warranty:" />
-        </label>
-      )}
       {message && <p role="alert" className="text-xs text-destructive">{message}</p>}
+      {savedMsg && <p role="status" className="rounded-xl border border-primary/30 bg-primary/10 px-3 py-2 text-xs font-semibold text-primary">{savedMsg}</p>}
       <button type="submit" className="rounded-xl bg-primary text-white py-3 font-bold">
-        {ur ? 'خریداری محفوظ کریں اور رسید دیکھیں' : 'Save purchase & show receipt'}
+        {ur ? 'خریداری محفوظ کریں' : 'Save purchase'}
       </button>
     </form>
   )
@@ -182,11 +137,9 @@ function NewPurchase({
 
 function PurchasedItems({
   ur,
-  onView,
   onCreateLabel,
 }: {
   ur: boolean
-  onView: (bill: Bill) => void
   onCreateLabel: (entry: BarcodeLogEntry) => void
 }) {
   const { t } = useLang()
@@ -277,7 +230,7 @@ function PurchasedItems({
       <div className="mb-3">
         <h2 className="text-lg font-bold">{ur ? 'خریداری اشیاء' : 'Purchased items'}</h2>
         <p className="text-xs text-muted-foreground mt-0.5">
-          {ur ? 'ہر خریداری کی رسید دیکھیں یا اسی آئٹم کا لیبل بنائیں۔' : 'View each purchase receipt or create a label for the item.'}
+          {ur ? 'ہر خریداری کا لیبل پرنٹ کریں یا نیا لیبل بنائیں۔' : 'Print a label for each purchased item or create its label.'}
         </p>
       </div>
       <div className="relative mb-3">
@@ -316,7 +269,9 @@ function PurchasedItems({
                 <div><span className="font-semibold">{ur ? 'تاریخ' : 'Date'}:</span> {prettyDate(purchase.purchaseDate) || formatBillDate(purchase.at)}</div>
                 <div><span className="font-semibold">{ur ? 'تعداد' : 'Qty'}:</span> {qty}</div>
                 <div><span className="font-semibold">{ur ? 'ریٹ' : 'Rate'}:</span> {rate.toLocaleString('en-PK')}</div>
-                <div><span className="font-semibold">{ur ? 'فروخت قیمت' : 'Selling'}:</span> {purchase.price.toLocaleString('en-PK')}</div>
+                {purchase.price > 0 ? (
+                  <div><span className="font-semibold">{ur ? 'فروخت قیمت' : 'Selling'}:</span> {purchase.price.toLocaleString('en-PK')}</div>
+                ) : null}
               </div>
               <div className="mt-2 flex flex-wrap items-end gap-2">
                 <label className="grid gap-0.5 text-[11px] font-semibold text-muted-foreground">
@@ -337,13 +292,6 @@ function PurchasedItems({
                   className="rounded-lg bg-primary px-3 py-1.5 text-[11px] font-bold text-white disabled:opacity-40"
                 >
                   {ur ? 'لیبل پرنٹ کریں' : 'Print label'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onView(bill)}
-                  className="rounded-lg border border-border px-3 py-1.5 text-[11px] font-bold text-primary"
-                >
-                  {ur ? 'رسید دیکھیں' : 'View receipt'}
                 </button>
                 <button
                   type="button"
@@ -391,28 +339,20 @@ function PurchasedItems({
 export default function Barcodes() {
   const { lang } = useLang()
   const ur = lang === 'ur'
-  const settings = useStore((s) => s.settings)
   const [tab, setTab] = useState<BarcodeTab>('purchase')
-  const [receiptBill, setReceiptBill] = useState<Bill | null>(null)
   const [createFrom, setCreateFrom] = useState<BarcodeLogEntry | null>(null)
 
   const tabs: { id: BarcodeTab; label: string }[] = [
     { id: 'purchase', label: ur ? 'نئی خریداری' : 'New Purchase' },
     { id: 'items', label: ur ? 'خریداری اشیاء' : 'Purchased Items' },
     { id: 'create', label: ur ? 'بارکوڈ بنائیں' : 'Create Barcode' },
-    { id: 'label', label: ur ? 'لیبل بنائیں' : 'Create Label' },
+    { id: 'label', label: ur ? 'بارکوڈ ہسٹری' : 'Barcode History' },
   ]
 
   const openCreate = (entry: BarcodeLogEntry | null = null) => {
     setCreateFrom(entry)
     setTab('create')
   }
-
-  const receiptPurchase = (() => {
-    if (!receiptBill) return null
-    const rec = receiptBill.record ?? receiptBill.items[0]?.record
-    return rec?.type === 'purchase' ? rec.purchase : null
-  })()
 
   return (
     <section className="p-4 max-w-xl mx-auto">
@@ -437,31 +377,15 @@ export default function Barcodes() {
         ))}
       </div>
 
-      {tab === 'purchase' && <NewPurchase ur={ur} onSaved={(bill) => setReceiptBill(bill)} />}
+      {tab === 'purchase' && <NewPurchase ur={ur} />}
       {tab === 'items' && (
         <PurchasedItems
           ur={ur}
-          onView={(bill) => setReceiptBill(bill)}
           onCreateLabel={(entry) => openCreate(entry)}
         />
       )}
       {tab === 'create' && <BarcodeEditor key={createFrom?.id ?? 'new'} original={createFrom ?? undefined} />}
       {tab === 'label' && <LabelPrinter />}
-
-      <PurchaseReceipt
-        bill={receiptBill}
-        settings={settings}
-        onClose={() => setReceiptBill(null)}
-        onCreateLabel={
-          receiptPurchase
-            ? () => {
-                const entry = purchaseToLabelEntry(receiptPurchase)
-                setReceiptBill(null)
-                openCreate(entry)
-              }
-            : undefined
-        }
-      />
     </section>
   )
 }

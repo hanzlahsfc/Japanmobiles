@@ -54,9 +54,9 @@ export default function ReminderCard({
         </div>
 
         <div className="mt-3">
-          <div className="text-xs font-bold text-gray-600 uppercase tracking-wide">{owes ? 'Payable Amount (Outstanding Balance)' : balanceLabel(balance)}</div>
+          <div className="text-xs font-bold text-gray-600 uppercase tracking-wide">{owes ? 'Payable Amount (Outstanding Balance)' : advance ? 'Advance' : balanceLabel(balance)}</div>
           <div className="text-3xl font-extrabold" style={{ color: owes ? '#b91c1c' : advance ? '#0f766e' : '#111827' }}>
-            {advance ? '− ' : ''}Rs {num(Math.abs(balance))}
+            Rs {num(Math.abs(balance))}
           </div>
         </div>
 

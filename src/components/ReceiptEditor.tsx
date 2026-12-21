@@ -18,17 +18,13 @@ export default function ReceiptEditor({ original, onDone }: { original?: Bill; o
   const [editing, setEditing] = useState<Bill | null>(null)
   const userName = useStore(s => s.users.find(u => u.id === s.sessionUserId)?.name)
   const [remarks, setRemarks] = useState(original?.invoice?.remarks ?? '')
-  const [received, setReceived] = useState('')
-  const [previous, setPrevious] = useState('')
   const add = useStore(s => s.addCustomToCart)
   const updateCartLine = useStore(s => s.updateCartLine)
   const remove = useStore(s => s.removeLine)
   const save = useStore(s => s.checkout)
   const updateSaleBill = useStore(s => s.updateSaleBill)
-  const [discountType, setDiscountType] = useState<Bill['discountType']>(original?.discountType ?? 'none')
-  const [discountValue, setDiscountValue] = useState(String(original?.discountValue ?? ''))
   const lines = original || editing ? copy : cart
-  const totals = invoiceTotals(lines, discountType, Number(discountValue) || 0)
+  const totals = invoiceTotals(lines, 'none', 0)
   const [name, setName] = useState('')
   const [price, setPrice] = useState('')
   const [qty, setQty] = useState('1')
@@ -48,15 +44,27 @@ export default function ReceiptEditor({ original, onDone }: { original?: Bill; o
   const customerList = useMemo(() => customersFromBills(bills), [bills])
   const itemSuggestions = useMemo(() => {
     const map = new Map<string, { name: string; price: number; barcode: string }>()
+    const lastSalePrice = new Map<string, number>()
+    for (const b of bills) {
+      if (!isSaleBill(b)) continue
+      for (const item of b.items) {
+        const k = item.name.trim().toLowerCase()
+        if (k && !lastSalePrice.has(k)) lastSalePrice.set(k, item.price)
+      }
+    }
     for (const { purchase } of purchaseRecords(bills)) {
       const key = purchase.name.trim().toLowerCase()
       if (!key) continue
-      map.set(key, { name: purchase.name.trim(), price: purchase.price, barcode: purchase.barcode })
+      const prev = map.get(key)
+      const price = purchase.price > 0 ? purchase.price : (lastSalePrice.get(key) ?? prev?.price ?? 0)
+      if (!prev || price > 0) map.set(key, { name: purchase.name.trim(), price, barcode: purchase.barcode })
     }
     for (const p of products) {
       const key = p.name.trim().toLowerCase()
-      if (!key || map.has(key)) continue
-      map.set(key, { name: p.name, price: p.price, barcode: p.barcode })
+      if (!key) continue
+      const prev = map.get(key)
+      if (!prev) map.set(key, { name: p.name, price: p.price, barcode: p.barcode })
+      else if (prev.price <= 0 && p.price > 0) map.set(key, { name: p.name, price: p.price, barcode: p.barcode })
     }
     return [...map.values()]
   }, [bills, products])
@@ -151,15 +159,11 @@ export default function ReceiptEditor({ original, onDone }: { original?: Bill; o
     setMethod(bill.payMethod === 'qr' || bill.payMethod === 'credit' ? bill.payMethod : 'cash')
     setBillNo(String(bill.no))
     setRemarks(bill.invoice?.remarks ?? '')
-    setReceived(String(bill.invoice?.received ?? (bill.payMethod === 'credit' ? 0 : bill.total)))
-    setPrevious(bill.invoice?.previousBalance !== undefined ? String(bill.invoice.previousBalance) : '')
     setDiscount('')
     setTotalOverride('')
     setBill(null)
     setViewBill(null)
     setContactMsg(null)
-    setDiscountType(bill.discountType ?? 'none')
-    setDiscountValue(bill.discountValue ? String(bill.discountValue) : '')
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
@@ -169,8 +173,7 @@ export default function ReceiptEditor({ original, onDone }: { original?: Bill; o
     setCustomer(''); setCustomerId(''); setCustomerPhone('')
     setMethod('cash')
     setBillNo(String(useStore.getState().billSeq))
-    setRemarks(''); setReceived(''); setPrevious('')
-    setDiscountType('none'); setDiscountValue('')
+    setRemarks('')
     setDiscount(''); setTotalOverride('')
     setContactMsg(null)
   }
@@ -311,36 +314,6 @@ export default function ReceiptEditor({ original, onDone }: { original?: Bill; o
           </div>
         </div>
       })}
-      <div className="grid grid-cols-2 gap-3 items-end">
-        <label className="text-xs font-medium">{ur ? 'مجموعی رعایت' : 'Discount amount'}
-          <select
-            className={field}
-            value={discountType}
-            onChange={e => {
-              const next = e.target.value as Bill['discountType']
-              setDiscountType(next)
-              if (next === 'none') setDiscountValue('')
-            }}
-          >
-            <option value="none">{ur ? 'کوئی نہیں' : 'None'}</option>
-            <option value="flat">{ur ? 'رقم (Rs)' : 'Rupees (Rs)'}</option>
-            <option value="pct">{ur ? 'فیصد (%)' : 'Percent (%)'}</option>
-          </select>
-        </label>
-        {discountType !== 'none' && (
-          <label className="text-xs font-medium">
-            {discountType === 'pct' ? '%' : settings.currency}
-            <input className={field} type="number" min="0" step="0.01" inputMode="decimal" value={discountValue}
-              onChange={e => setDiscountValue(e.target.value)} />
-          </label>
-        )}
-      </div>
-      {totals.discountAmount > 0 && (
-        <div className="flex justify-between text-xs text-muted-foreground">
-          <span>{ur ? 'کل رعایت' : 'Total discount'}</span>
-          <span className="font-bold text-destructive">− {fmt(totals.discountAmount, settings.currency)}</span>
-        </div>
-      )}
       <strong>{t('total')} · {fmt(effectiveTotal, settings.currency)}</strong>
       <label>{ur ? 'انوائس نمبر' : 'Invoice number'}
         <input className={field + (editing ? ' opacity-60' : '')} type="number" min="1" step="1" inputMode="numeric" value={billNo}
@@ -348,22 +321,18 @@ export default function ReceiptEditor({ original, onDone }: { original?: Bill; o
           onChange={e => setBillNo(e.target.value)} />
       </label>
       <label>{ur ? 'ریمارکس' : 'Remarks'}<input className={field} value={remarks} onChange={e => setRemarks(e.target.value)} /></label>
-      <div className="grid grid-cols-2 gap-3">
-        <label>{ur ? 'وصول شدہ' : 'Received'}<input type="number" min="0" step="0.01" className={field} placeholder={String(effectiveTotal)} value={received} onChange={e => setReceived(e.target.value)} /></label>
-        <label>{ur ? 'پچھلا بقایا' : 'Previous balance'}<input type="number" step="0.01" className={field} placeholder="0" value={previous} onChange={e => setPrevious(e.target.value)} /></label>
-      </div>
       <label>{ur ? 'کل رقم' : 'Total Amount'} ({settings.currency})
         <input type="number" min="0" step="0.01" className={field} placeholder={String(totals.total)} value={totalOverride} onChange={e => setTotalOverride(e.target.value)} />
         <span className="mt-1 block text-[11px] text-muted-foreground">{ur ? 'خالی چھوڑیں تو آئٹمز سے حساب ہو گا۔' : 'Leave blank to calculate from the items.'}</span>
       </label>
-      <button disabled={!!name || !!price || Number(received) < 0} className="bg-primary text-white py-3 rounded-xl font-bold disabled:opacity-40" onClick={() => {
+      <button disabled={!!name || !!price} className="bg-primary text-white py-3 rounded-xl font-bold disabled:opacity-40" onClick={() => {
         if (!lines.length) return
         // credit sales need a ledger customer — refuse to save without one
         if (method === 'credit' && !customer.trim()) {
           setContactMsg({ kind: 'err', text: t('creditNeedsCustomer') })
           return
         }
-        const details = { remarks, preparedBy: userName, received: received === '' ? (method === 'credit' ? 0 : effectiveTotal) : Number(received), previousBalance: Number(previous) }
+        const details = { remarks, preparedBy: userName, received: method === 'credit' ? 0 : effectiveTotal, previousBalance: 0 }
         if (editing) {
           const updated = updateSaleBill(editing.id, {
             items: copy,
@@ -372,16 +341,15 @@ export default function ReceiptEditor({ original, onDone }: { original?: Bill; o
             customerPhone,
             invoice: details,
             payMethod: method,
-            discountType,
-            discountValue: Number(discountValue) || 0,
+            discountType: 'none',
+            discountValue: 0,
             totalOverride: overrideValue,
           })
           setBill(updated)
           setEditing(null)
           setCopy([])
           setCustomer(''); setCustomerId(''); setCustomerPhone('')
-          setRemarks(''); setReceived(''); setPrevious('')
-          setDiscountType('none'); setDiscountValue('')
+          setRemarks('')
           setDiscount(''); setTotalOverride('')
           setContactMsg(null)
           setBillNo(String(useStore.getState().billSeq))
@@ -406,12 +374,11 @@ export default function ReceiptEditor({ original, onDone }: { original?: Bill; o
           const c = customerRef ? { id: customerRef.id, phone: customerRef.phone } : ensureCustomer(customer, customerPhone || undefined)
           customerRef = { id: c.id, phone: c.phone }
         }
-        setBill(save(method, discountType, Number(discountValue) || 0, customer, details, original ? copy : undefined, customerRef, { postLedger: !original, billNo: chosenNo, totalOverride: overrideValue }))
+        setBill(save(method, 'none', 0, customer, details, original ? copy : undefined, customerRef, { postLedger: !original, billNo: chosenNo, totalOverride: overrideValue }))
         // Continue from the store's updated next auto number (highest used + 1).
         setBillNo(String(useStore.getState().billSeq))
-        setDiscountType('none'); setDiscountValue('')
         setDiscount(''); setTotalOverride('')
-        setCopy([]); setCustomer(''); setCustomerId(''); setCustomerPhone(''); setRemarks(''); setReceived(''); setPrevious('')
+        setCopy([]); setCustomer(''); setCustomerId(''); setCustomerPhone(''); setRemarks('')
       }}>{editing ? (ur ? 'انوائس اپ ڈیٹ کریں' : 'Update invoice') : (ur ? 'بل بنائیں' : 'Create Bill')}</button>
     </div>}
     <ReceiptModal bill={bill} settings={settings} onClose={() => { setBill(null); onDone?.() }} closeLabel={t('dismiss')} onEdit={() => { if (bill) startEdit(bill) }} />

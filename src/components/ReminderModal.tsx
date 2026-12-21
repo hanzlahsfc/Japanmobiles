@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Settings } from '../types'
 import ReminderCard from './ReminderCard'
+import { useBackButton } from '../lib/useBackButton'
 
 const SALUTATIONS = ['Dear Brother', 'Dear Sister', 'Dear Uncle', 'Dear Aunty'] as const
 type Salutation = typeof SALUTATIONS[number]
@@ -40,6 +41,7 @@ export default function ReminderModal({
   const [displayName, setDisplayName] = useState(customerName)
   const [phone, setPhone] = useState(customerPhone ?? '')
   const owes = balance > 0
+  useBackButton(true, onClose)
 
   useEffect(() => {
     const node = cardRef.current
@@ -101,7 +103,7 @@ export default function ReminderModal({
         'Friendly Reminder',
         `From ${shop}`,
         `Dear, ${displayName.trim() || 'Customer'}`,
-        `${balance === 0 ? 'No payment is due. Thank you!' : `Advance balance Rs ${amount} in your favour.`}`,
+        `${balance === 0 ? 'No payment is due. Thank you!' : `Advance Rs ${amount}`}`,
       ].join('\n\n')
   const digits = waPhone(phone)
   const waHref = `https://wa.me/${digits}?text=${encodeURIComponent(reminderText)}`

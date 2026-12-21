@@ -5,6 +5,7 @@ import { useLang } from '../useLang'
 import { fmt, formatBillDate } from '../lib/bill'
 import { customersFromBills, ledgerFeedFor } from '../lib/records'
 import ReminderModal from './ReminderModal'
+import { useBackButton } from '../lib/useBackButton'
 import type { Bill, CustomerProfile, LedgerEntry, Settings } from '../types'
 
 type EntryKind = 'credit' | 'payment'
@@ -73,6 +74,9 @@ export default function CustomerDetail({
   } | null>(null)
 
   const [reportRange, setReportRange] = useState({ start: '', end: '' })
+  useBackButton(!!entry, () => setEntry(null))
+  useBackButton(reportOpen, () => setReportOpen(false))
+  useBackButton(profileOpen, () => setProfileOpen(false))
 
   const [profile, setProfile] = useState<Partial<CustomerProfile>>({})
 

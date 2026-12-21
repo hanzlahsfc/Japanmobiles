@@ -9,9 +9,6 @@ export default function Invoice({ bill, settings }: { bill: Bill; settings: Sett
     return discount && discount > 0 ? discount : 0
   }
   const details = bill.invoice
-  const received = details?.received ?? (bill.payMethod === 'credit' ? 0 : bill.total)
-  const balance = Math.round((bill.total - received) * 100) / 100
-  const previous = details?.previousBalance ?? 0
   const shop = settings.shopName && settings.shopName !== 'My Shop' ? settings.shopName : 'Japan Mobiles & Accessories'
   const japanHeading = /^japan(?: mobiles?(?:\s*&\s*accessories)?)?$/i.test(shop.trim())
   const shopAddress = settings.address?.trim() || (japanHeading ? 'Sarafa Bazar, Near HBL Bank, Kachehry Road, Mandi Bahauddin.' : '')
@@ -31,20 +28,10 @@ export default function Invoice({ bill, settings }: { bill: Bill; settings: Sett
     </table>
     <div className="invoice-totals">
       <div><span>{label('Total Quantity','کل تعداد')}</span><b>{num(bill.items.reduce((sum, item) => sum + item.qty, 0))}</b></div>
-      {[
-        ...(bill.discountAmount ? [
-          [label('Subtotal', 'کل'), bill.subtotal] as const,
-          [label('Discount', 'رعایت'), bill.discountAmount] as const,
-        ] : []),
-        [label('Total Amount', 'کل رقم'), bill.total] as const,
-        [label('Received Amount', 'وصول شدہ رقم'), received] as const,
-        [label('Previous Balance', 'پچھلا بقایا'), previous] as const,
-        [label('Current Balance', 'موجودہ بقایا'), balance + previous] as const,
-      ].map(([key, value], index, rows) => (
-        <div key={key} className={index === rows.length - 1 || (bill.discountAmount ? index === 2 : index === 0) ? 'invoice-total-strong' : undefined}>
-          <span>{key}</span><b>{num(Number(value))}</b>
-        </div>
-      ))}
+      {bill.discountAmount > 0 && (
+        <div><span>{label('Discount', 'رعایت')}</span><b>{num(bill.discountAmount)}</b></div>
+      )}
+      <div className="invoice-total-strong"><span>{label('Total Amount', 'کل رقم')}</span><b>{num(bill.total)}</b></div>
     </div>
     <p>{label('Remarks','ریمارکس')}: {details?.remarks}</p>
     {settings.reminderPhones && (

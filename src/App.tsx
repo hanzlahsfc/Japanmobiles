@@ -41,7 +41,7 @@ function TabFallback() {
 }
 
 export default function App() {
-  const [tab, setTab] = useState('barcodes')
+  const [tab, setTabState] = useState('barcodes')
   const lang = useStore((s) => s.settings.language)
   const { t } = useLang()
   const shopName = useStore((s) => s.settings.shopName)
@@ -53,6 +53,22 @@ export default function App() {
   const offlineNotice = syncError === OFFLINE_SYNC_MESSAGE
 
   useEffect(() => { resumeSession() }, [resumeSession])
+
+  const selectTab = (next: string) => {
+    if (next === tab) return
+    try { window.history.pushState({ ...(window.history.state || {}), jmTab: next }, '') } catch { /* ignore */ }
+    setTabState(next)
+  }
+
+  useEffect(() => {
+    try { window.history.replaceState({ ...(window.history.state || {}), jmTab: 'barcodes' }, '') } catch { /* ignore */ }
+    const onPop = (event: PopStateEvent) => {
+      const state = event.state as { jmTab?: string } | null
+      setTabState(state && typeof state.jmTab === 'string' ? state.jmTab : 'barcodes')
+    }
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [])
 
   useEffect(() => {
     const run = () => useStore.getState().cleanupPurchaseProducts()
@@ -93,7 +109,7 @@ export default function App() {
               <button
                 key={tb.id}
                 type="button"
-                onClick={() => setTab(tb.id)}
+                onClick={() => selectTab(tb.id)}
                 aria-current={active ? 'page' : undefined}
                 className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-bold cursor-pointer transition-colors duration-150 ${
                   active ? 'bg-white text-primary shadow-lg' : 'text-white/85 hover:bg-white/10'
@@ -182,7 +198,7 @@ export default function App() {
                 <button
                   key={tb.id}
                   type="button"
-                  onClick={() => setTab(tb.id)}
+                  onClick={() => selectTab(tb.id)}
                   aria-current={active ? 'page' : undefined}
                   className="relative flex flex-col items-center gap-0.5 py-2 text-[10px] font-bold cursor-pointer rounded-[18px] transition-colors duration-150"
                 >
