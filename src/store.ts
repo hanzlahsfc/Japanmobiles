@@ -275,10 +275,19 @@ export const useStore = create<State>()(
 
       deleteProduct: (id) =>
         set((s) => {
+          const product = s.products.find((p) => p.id === id)
           const productDetails = { ...(s.settings.productDetails ?? {}) }
           delete productDetails[id]
+          const barcodeLog = product
+            ? s.barcodeLog.filter((entry) =>
+                product.barcode
+                  ? entry.barcode !== product.barcode
+                  : !(entry.name === product.name && !entry.barcode),
+              )
+            : s.barcodeLog
           return {
             products: s.products.filter((p) => p.id !== id),
+            barcodeLog,
             settings: { ...s.settings, productDetails },
           }
         }),

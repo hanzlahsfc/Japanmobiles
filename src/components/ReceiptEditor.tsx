@@ -56,7 +56,7 @@ export default function ReceiptEditor({ original, onDone }: { original?: Bill; o
       const key = purchase.name.trim().toLowerCase()
       if (!key) continue
       const prev = map.get(key)
-      const price = purchase.price > 0 ? purchase.price : (lastSalePrice.get(key) ?? prev?.price ?? 0)
+      const price = purchase.price > 0 ? purchase.price : (lastSalePrice.get(key) ?? purchase.purchasePrice ?? prev?.price ?? 0)
       if (!prev || price > 0) map.set(key, { name: purchase.name.trim(), price, barcode: purchase.barcode })
     }
     for (const p of products) {
@@ -321,6 +321,13 @@ export default function ReceiptEditor({ original, onDone }: { original?: Bill; o
           onChange={e => setBillNo(e.target.value)} />
       </label>
       <label>{ur ? 'ریمارکس' : 'Remarks'}<input className={field} value={remarks} onChange={e => setRemarks(e.target.value)} /></label>
+      <label>{ur ? 'ادائیگی کا طریقہ' : 'Payment method'}
+        <select className={field} value={method} onChange={e => setMethod(e.target.value as 'cash' | 'qr' | 'credit')}>
+          <option value="cash">{ur ? 'کیش' : 'Cash'}</option>
+          <option value="qr">{ur ? 'بینک / کیو آر' : 'Bank / QR'}</option>
+          <option value="credit">{ur ? 'اُدھار' : 'Credit'}</option>
+        </select>
+      </label>
       <label>{ur ? 'کل رقم' : 'Total Amount'} ({settings.currency})
         <input type="number" min="0" step="0.01" className={field} placeholder={String(totals.total)} value={totalOverride} onChange={e => setTotalOverride(e.target.value)} />
         <span className="mt-1 block text-[11px] text-muted-foreground">{ur ? 'خالی چھوڑیں تو آئٹمز سے حساب ہو گا۔' : 'Leave blank to calculate from the items.'}</span>
@@ -374,7 +381,7 @@ export default function ReceiptEditor({ original, onDone }: { original?: Bill; o
           const c = customerRef ? { id: customerRef.id, phone: customerRef.phone } : ensureCustomer(customer, customerPhone || undefined)
           customerRef = { id: c.id, phone: c.phone }
         }
-        setBill(save(method, 'none', 0, customer, details, original ? copy : undefined, customerRef, { postLedger: !original, billNo: chosenNo, totalOverride: overrideValue }))
+        setBill(save(method, 'none', 0, customer, details, original ? copy : undefined, customerRef, { postLedger: true, billNo: chosenNo, totalOverride: overrideValue }))
         // Continue from the store's updated next auto number (highest used + 1).
         setBillNo(String(useStore.getState().billSeq))
         setDiscount(''); setTotalOverride('')

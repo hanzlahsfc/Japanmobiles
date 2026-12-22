@@ -382,17 +382,33 @@ export async function syncNow(): Promise<{ ok: boolean; error?: string }> {
 
   try {
     const sid = ensureShopId()
-    const [prodRes, billRes, setRes] = await Promise.all([
+    const [prodRes, setRes] = await Promise.all([
       sb.from('products').select('*').eq('shop_id', sid),
-      sb.from('bills').select('*').eq('shop_id', sid).order('date', { ascending: false }).limit(5000),
       sb.from('settings').select('data').eq('shop_id', sid).maybeSingle(),
     ])
     if (prodRes.error) throw prodRes.error
-    if (billRes.error) throw billRes.error
     if (setRes.error) throw setRes.error
 
+    // Pull every bill row in pages so deletion detection never treats rows
+    // beyond a 5,000-row cap as deleted.
+    const billRows: Record<string, unknown>[] = []
+    const PAGE = 1000
+    for (let from = 0; ; from += PAGE) {
+      const { data, error } = await sb
+        .from('bills')
+        .select('*')
+        .eq('shop_id', sid)
+        .order('date', { ascending: false })
+        .order('id', { ascending: false })
+        .range(from, from + PAGE - 1)
+      if (error) throw error
+      billRows.push(...((data ?? []) as Record<string, unknown>[]))
+      if (!data || data.length < PAGE) break
+      if (from >= 100000) break
+    }
+
     const remoteProds = (prodRes.data ?? []).map((r) => mapRemoteProduct(r as Record<string, unknown>))
-    const remoteBills = (billRes.data ?? []).map((r) => mapRemoteBill(r as Record<string, unknown>))
+    const remoteBills = billRows.map((r) => mapRemoteBill(r))
     const remoteSettings = (setRes.data?.data as Partial<Settings> | undefined) ?? undefined
 
     const s = useStore.getState()

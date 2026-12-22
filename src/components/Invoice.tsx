@@ -28,9 +28,12 @@ export default function Invoice({ bill, settings }: { bill: Bill; settings: Sett
     </table>
     <div className="invoice-totals">
       <div><span>{label('Total Quantity','کل تعداد')}</span><b>{num(bill.items.reduce((sum, item) => sum + item.qty, 0))}</b></div>
-      {bill.discountAmount > 0 && (
-        <div><span>{label('Discount', 'رعایت')}</span><b>{num(bill.discountAmount)}</b></div>
-      )}
+      {(() => {
+        const totalDiscount = Math.round((bill.items.reduce((sum, item) => sum + lineDiscount(item), 0) + (bill.discountAmount || 0)) * 100) / 100
+        return totalDiscount > 0 ? (
+          <div><span>{label('Discount', 'رعایت')}</span><b>{num(totalDiscount)}</b></div>
+        ) : null
+      })()}
       <div className="invoice-total-strong"><span>{label('Total Amount', 'کل رقم')}</span><b>{num(bill.total)}</b></div>
     </div>
     <p>{label('Remarks','ریمارکس')}: {details?.remarks}</p>

@@ -401,6 +401,30 @@ export default function CustomerDetail({
         document.body,
       )}
 
+      {reportOpen && createPortal(
+        <div id="receipt-print">
+          <div style={{ textAlign: 'center', fontWeight: 700 }}>{settings.shopName || 'Japan Mobiles & Accessories'}</div>
+          <div style={{ textAlign: 'center' }}>Customer Report — {customer.name}</div>
+          {(reportRange.start || reportRange.end) && (
+            <div style={{ textAlign: 'center' }}>{reportRange.start || 'Start'} to {reportRange.end || 'End'}</div>
+          )}
+          <div style={{ borderTop: '1px dashed #000', margin: '4px 0' }} />
+          <div>Entries: {reportRows.length}</div>
+          <div>You Gave: {fmt(reportGave, settings.currency)}</div>
+          <div>You Got: {fmt(reportGot, settings.currency)}</div>
+          <div>Net Balance: {fmt(reportNet, settings.currency)}</div>
+          <div style={{ borderTop: '1px dashed #000', margin: '4px 0' }} />
+          {reportRows.map(({ bill, entry: e, balanceAfter }) => (
+            <div key={bill.id} style={{ marginBottom: 3 }}>
+              <div>{formatBillDate(e.at)} — {e.entryKind === 'credit' ? 'Credit' : 'Payment'} {e.amount.toLocaleString('en-PK')}</div>
+              {e.note ? <div>{e.note}</div> : null}
+              <div>Bal: {fmt(Math.abs(balanceAfter), settings.currency)}</div>
+            </div>
+          ))}
+        </div>,
+        document.body,
+      )}
+
       {/* Customer profile */}
       {profileOpen && createPortal(
         <div className="fixed inset-0 z-50 bg-black/60 flex items-end sm:items-center justify-center" role="dialog" aria-modal="true" onClick={(ev) => { if (ev.target === ev.currentTarget) setProfileOpen(false) }}>
