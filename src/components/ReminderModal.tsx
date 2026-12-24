@@ -7,6 +7,15 @@ import { useBackButton } from '../lib/useBackButton'
 const SALUTATIONS = ['Dear Brother', 'Dear Sister', 'Dear Uncle', 'Dear Aunty'] as const
 type Salutation = typeof SALUTATIONS[number]
 
+function waPhone(raw: string) {
+  let digits = raw.replace(/\D/g, '')
+  if (!digits) return ''
+  if (digits.startsWith('00')) digits = digits.slice(2)
+  if (digits.startsWith('0')) digits = '92' + digits.slice(1)
+  else if (digits.length === 10 && !digits.startsWith('92')) digits = '92' + digits
+  return digits
+}
+
 // Payment reminder: preview the reminder card picture, send the picture with
 // the bank details as caption, or send the bank details as a text message.
 export default function ReminderModal({
@@ -95,27 +104,37 @@ export default function ReminderModal({
   }
 
   const sharePic = async () => {
-    if (!file) {
-      setNote(ur ? 'تصویر تیار نہیں ہو سکی۔' : 'The reminder picture could not be prepared.')
+    if (!file || sharing) {
+      if (!file) setNote(ur ? 'تصویر تیار نہیں ہو سکی۔' : 'The reminder picture could not be prepared.')
       return
     }
+    setSharing(true)
     setNote('')
-    if (navigator.share && navigator.canShare?.({ files: [file] })) {
-      setSharing(true)
-      try {
-        await navigator.share({ files: [file], text: reminderText, title: 'Payment reminder' })
-      } catch (error) {
-        if (!(error instanceof DOMException && error.name === 'AbortError')) {
-          download()
-          setNote(ur ? 'تصویر محفوظ کر دی گئی ہے، اسے واٹس ایپ چیٹ میں منسلک کریں۔' : 'Picture saved — attach it in your WhatsApp chat.')
-        }
-      } finally {
-        setSharing(false)
+    // WhatsApp links cannot carry a local image file, so save the pic to the
+    // phone gallery and copy it to the clipboard, then open WhatsApp directly
+    // where it can be attached/pasted in the chosen chat.
+    try { download() } catch { /* ignore */ }
+    try {
+      if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': file })])
       }
-    } else {
-      download()
-      setNote(ur ? 'تصویر محفوظ کر دی گئی ہے، اسے واٹس ایپ چیٹ میں منسلک کریں۔' : 'Picture saved — attach it in your WhatsApp chat.')
-    }
+    } catch { /* clipboard is optional */ }
+    const digits = waPhone(phone)
+    const encoded = encodeURIComponent(reminderText)
+    const isMobile = typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
+    const waHref = digits
+      ? `https://wa.me/${digits}?text=${encoded}`
+      : isMobile
+        ? `whatsapp://send?text=${encoded}`
+        : `https://wa.me/?text=${encoded}`
+    setNote(ur
+      ? 'تصویر محفوظ ہو گئی ہے، واٹس ایپ کھل رہا ہے — رابطہ چنیں اور تصویر منسلک کر دیں۔'
+      : 'Pic saved — opening WhatsApp, pick a contact and attach the pic.')
+    window.setTimeout(() => {
+      if (isMobile) window.location.href = waHref
+      else window.open(waHref, '_blank', 'noopener')
+      setSharing(false)
+    }, 700)
   }
 
   return createPortal(
@@ -174,7 +193,7 @@ export default function ReminderModal({
           </label>
         </div>
         <p className="mt-1.5 text-[11px] text-muted-foreground">
-          {ur ? 'نمبر لکھیں تو میسج سیدھا اسی نمبر پر کھلے گا؛ خالی چھوڑیں تو میسجز میں اپنی مرضی کا رابطہ چنیں۔' : 'Enter the number to open that contact in Messages, or leave it blank to pick any contact.'}
+          {ur ? 'نمبر لکھیں تو واٹس ایپ یا میسجز میں سیدھا اسی کا رابطہ کھلے گا؛ خالی چھوڑیں تو اپنی مرضی کا رابطہ چنیں۔' : 'Enter the number for a direct WhatsApp or Messages contact, or leave it blank to pick any contact.'}
         </p>
 
         <div className="mt-3">
@@ -211,7 +230,7 @@ export default function ReminderModal({
             onClick={() => void sharePic()}
             className="w-full py-3.5 rounded-xl border border-primary text-primary font-semibold text-center cursor-pointer disabled:opacity-50"
           >
-            {sharing ? '…' : ur ? 'تصویر بھیجیں' : 'Send reminder as pic'}
+            {sharing ? '…' : ur ? 'تصویر بھیجیں' : 'Send Reminder As Pic'}
           </button>
         </div>
         {note && <p className="mt-2 text-xs text-muted-foreground" role="status">{note}</p>}
