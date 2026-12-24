@@ -70,6 +70,15 @@ export default function BarcodeEditor({ original }: { original?: BarcodeLogEntry
   const [name, setName] = useState(original?.name ?? '')
   const [price, setPrice] = useState(original && original.price > 0 ? String(original.price) : '')
   const [barcode, setBarcode] = useState(original?.barcode ?? '')
+  const initialWarranty = (original?.warranty ?? '').trim()
+  const [warrantyOn, setWarrantyOn] = useState(() =>
+    !!initialWarranty ||
+    !!(original?.labelSettings?.tagTemplate?.warranty?.text ?? '').trim() ||
+    !!(template.warranty?.text ?? '').trim(),
+  )
+  const [customWarranty, setCustomWarranty] = useState(() =>
+    /^warranty:?$/i.test(initialWarranty) ? '' : initialWarranty,
+  )
   const [extraLinesText, setExtraLinesText] = useState(() => (original?.extraLines ?? []).join('\n'))
   const [labelCopies, setLabelCopies] = useState(1)
   const [printImages, setPrintImages] = useState<string[]>([])
@@ -85,10 +94,16 @@ export default function BarcodeEditor({ original }: { original?: BarcodeLogEntry
   const ur = lang === 'ur'
   const field = 'mt-1 w-full rounded-xl border border-border bg-card px-3 py-2'
 
+  const warrantyValue = warrantyOn ? (customWarranty.trim() || 'Warranty') : ''
+
   const buildSnapshot = (): LabelSettings => ({
     labelSize: settings.labelSize,
     labelShowPrice: settings.labelShowPrice,
-    tagTemplate: { ...template, layout: templateLayout === 'list' ? 'list' : 'barcode' },
+    tagTemplate: {
+      ...template,
+      layout: templateLayout === 'list' ? 'list' : 'barcode',
+      warranty: { ...(template.warranty ?? {}), text: warrantyValue },
+    },
   })
 
   const formProduct = (fallbackBarcode?: string) => {
@@ -98,7 +113,7 @@ export default function BarcodeEditor({ original }: { original?: BarcodeLogEntry
       price: Math.max(0, Number(price) || 0),
       barcode: code,
       letterCode: original?.letterCode,
-      warranty: original?.warranty ?? '',
+      warranty: warrantyValue,
       extraLines: extraLinesText.split(/\r?\n/).map((s) => s.trim()).filter(Boolean).slice(0, 5),
     }
   }
@@ -216,7 +231,9 @@ export default function BarcodeEditor({ original }: { original?: BarcodeLogEntry
           className={field}
           value={templateId}
           onChange={(e) => {
-            setTemplateId(e.target.value)
+            const nextId = e.target.value
+            setTemplateId(nextId)
+            setWarrantyOn(!!(tagPreset(nextId).warranty?.text ?? '').trim())
             setMessage('')
           }}
         >
@@ -238,6 +255,29 @@ export default function BarcodeEditor({ original }: { original?: BarcodeLogEntry
         </span>
       </label>
       <label>{t('price')} ({settings.currency})<input required className={field} type="number" min="0" step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} /></label>
+      <label className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card px-3 py-2.5 font-semibold cursor-pointer">
+        <span>{t('warranty')}</span>
+        <input
+          type="checkbox"
+          checked={warrantyOn}
+          onChange={(e) => setWarrantyOn(e.target.checked)}
+          className="w-5 h-5 accent-primary"
+        />
+      </label>
+      {warrantyOn && (
+        <label>{ur ? 'وارنٹی متن / مدت' : 'Warranty text'}
+          <input
+            className={field}
+            dir="auto"
+            value={customWarranty}
+            placeholder={ur ? 'مثلاً 6 ماہ وارنٹی:' : 'e.g. 6 Months Warranty:'}
+            onChange={(e) => setCustomWarranty(e.target.value)}
+          />
+          <span className="mt-1 block text-[11px] text-muted-foreground">
+            {ur ? 'خالی چھوڑیں تو لیبل پر Warranty: لکھا آئے گا اور لائن ہاتھ سے بھری جا سکے گی۔' : 'Leave blank to print "Warranty:" with a write-in line.'}
+          </span>
+        </label>
+      )}
       {templateLayout === 'list' && (
         <label>{ur ? 'اضافی لائنیں (ہر لائن الگ)' : 'Item / price lines (one per line)'}
           <textarea
