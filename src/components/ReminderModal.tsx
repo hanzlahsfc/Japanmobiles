@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Settings } from '../types'
 import ReminderCard from './ReminderCard'
@@ -7,8 +7,8 @@ import { useBackButton } from '../lib/useBackButton'
 const SALUTATIONS = ['Dear Brother', 'Dear Sister', 'Dear Uncle', 'Dear Aunty'] as const
 type Salutation = typeof SALUTATIONS[number]
 
-// Payment reminder: show the card picture and send the bank details as a text
-// message through the phone's Messages (SMS) app to any contact.
+// Payment reminder: preview the reminder card picture, send the picture with
+// the bank details as caption, or send the bank details as a text message.
 export default function ReminderModal({
   customerName,
   customerPhone,
@@ -23,6 +23,12 @@ export default function ReminderModal({
   onClose: () => void
 }) {
   const ur = settings.language === 'ur'
+  const cardRef = useRef<HTMLDivElement>(null)
+  const captureRef = useRef<HTMLDivElement>(null)
+  const [file, setFile] = useState<File | null>(null)
+  const [ready, setReady] = useState(false)
+  const [sharing, setSharing] = useState(false)
+  const [note, setNote] = useState('')
   const [today] = useState(() => new Date())
   const [salutation, setSalutation] = useState<Salutation>('Dear Brother')
   const [displayName, setDisplayName] = useState(customerName)
@@ -41,6 +47,8 @@ export default function ReminderModal({
   if (settings.bankName) lines.push(`Bank Name : ${settings.bankName}`)
   if (settings.bankIban) lines.push(`Bank Account : ${settings.bankIban}`)
   if (settings.bankTitle) lines.push(`Account Title: ${settings.bankTitle}`)
+  // The text / picture caption carries only the shop's bank account details;
+  // the full reminder is in the image card.
   const bankLines: string[] = []
   if (settings.bankName) bankLines.push(`Bank Name : ${settings.bankName}`)
   if (settings.bankIban) bankLines.push(`Bank Account : ${settings.bankIban}`)
@@ -48,6 +56,67 @@ export default function ReminderModal({
   const reminderText = bankLines.length ? bankLines.join('\n') : lines.join('\n')
   const smsDigits = phone.replace(/[^\d+]/g, '')
   const smsHref = `sms:${smsDigits}?body=${encodeURIComponent(reminderText)}`
+
+  useEffect(() => {
+    const node = captureRef.current
+    if (!node) return
+    let active = true
+    async function prepare() {
+      try {
+        const { toBlob } = await import('html-to-image')
+        await Promise.all(Array.from(node!.querySelectorAll('img'), (img) => img.decode()))
+        const blob = await toBlob(node!, {
+          pixelRatio: 2,
+          width: node!.offsetWidth,
+          height: node!.offsetHeight,
+          backgroundColor: '#ffffff',
+          style: { margin: '0', boxShadow: 'none' },
+        })
+        if (!blob) throw new Error('empty')
+        if (active) {
+          setFile(new File([blob], `reminder-${displayName.replace(/\W+/g, '-') || 'customer'}.png`, { type: 'image/png' }))
+          setReady(true)
+        }
+      } catch {
+        if (active) setReady(true)
+      }
+    }
+    void prepare()
+    return () => { active = false }
+  }, [displayName, balance, settings, salutation])
+
+  const download = () => {
+    if (!file) return
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(file)
+    link.download = file.name
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(link.href), 60000)
+  }
+
+  const sharePic = async () => {
+    if (!file) {
+      setNote(ur ? 'تصویر تیار نہیں ہو سکی۔' : 'The reminder picture could not be prepared.')
+      return
+    }
+    setNote('')
+    if (navigator.share && navigator.canShare?.({ files: [file] })) {
+      setSharing(true)
+      try {
+        await navigator.share({ files: [file], text: reminderText, title: 'Payment reminder' })
+      } catch (error) {
+        if (!(error instanceof DOMException && error.name === 'AbortError')) {
+          download()
+          setNote(ur ? 'تصویر محفوظ کر دی گئی ہے، اسے واٹس ایپ چیٹ میں منسلک کریں۔' : 'Picture saved — attach it in your WhatsApp chat.')
+        }
+      } finally {
+        setSharing(false)
+      }
+    } else {
+      download()
+      setNote(ur ? 'تصویر محفوظ کر دی گئی ہے، اسے واٹس ایپ چیٹ میں منسلک کریں۔' : 'Picture saved — attach it in your WhatsApp chat.')
+    }
+  }
 
   return createPortal(
     <div
@@ -57,7 +126,7 @@ export default function ReminderModal({
       onClick={(e) => { if (e.target === e.currentTarget) onClose() }}
     >
       <div className="bg-card w-full max-w-md rounded-t-2xl sm:rounded-2xl p-5 animate-slide-up max-h-[92dvh] overflow-y-auto">
-        <div className="mx-auto w-full max-w-[340px]">
+        <div ref={cardRef} className="mx-auto w-full max-w-[340px]">
           <ReminderCard
             customerName={displayName.trim() || 'Customer'}
             balance={balance}
@@ -65,6 +134,18 @@ export default function ReminderModal({
             settings={settings}
             salutation={salutation}
           />
+        </div>
+        {/* Fixed 340px offscreen copy used for the shared PNG so the capture is always centered. */}
+        <div aria-hidden="true" style={{ position: 'fixed', left: -9999, top: 0, pointerEvents: 'none' }}>
+          <div ref={captureRef} style={{ width: 340, background: '#ffffff' }}>
+            <ReminderCard
+              customerName={displayName.trim() || 'Customer'}
+              balance={balance}
+              date={today}
+              settings={settings}
+              salutation={salutation}
+            />
+          </div>
         </div>
 
         {!owes && (
@@ -124,7 +205,16 @@ export default function ReminderModal({
           >
             {ur ? 'میسجز پر ٹیکسٹ بھیجیں' : 'Send Reminder As Text'}
           </a>
+          <button
+            type="button"
+            disabled={!ready || sharing}
+            onClick={() => void sharePic()}
+            className="w-full py-3.5 rounded-xl border border-primary text-primary font-semibold text-center cursor-pointer disabled:opacity-50"
+          >
+            {sharing ? '…' : ur ? 'تصویر بھیجیں' : 'Send reminder as pic'}
+          </button>
         </div>
+        {note && <p className="mt-2 text-xs text-muted-foreground" role="status">{note}</p>}
       </div>
     </div>,
     document.body,

@@ -62,29 +62,37 @@ export default function Receipts() {
     setMode('new')
   }
 
+  const modeTitle = editBill ? (ur ? 'انوائس میں ترمیم' : 'Edit Invoice') : copyBill ? (ur ? 'انوائس کاپی' : 'Copy Invoice') : (ur ? 'نئی رسید' : 'New Receipt')
+
   return (
     <div className="px-4 pt-3 max-w-xl mx-auto">
-      <h1 className="text-xl font-bold mb-3">{ur ? 'رسیدیں' : 'Receipts'}</h1>
-      <div className="grid grid-cols-2 gap-2 mb-4">
-        <button
-          type="button"
-          onClick={() => setMode('history')}
-          className={`py-2.5 rounded-2xl text-sm font-bold cursor-pointer transition-all ${
-            mode === 'history' ? 'bg-secondary text-white shadow-md' : 'bg-card border border-border text-muted-foreground'
-          }`}
-        >
-          {ur ? 'رسیدوں کی تاریخ' : 'Receipt History'}
-        </button>
-        <button
-          type="button"
-          onClick={openNew}
-          className={`py-2.5 rounded-2xl text-sm font-bold cursor-pointer transition-all ${
-            mode === 'new' ? 'bg-secondary text-white shadow-md' : 'bg-card border border-border text-muted-foreground'
-          }`}
-        >
-          {editBill ? (ur ? 'انوائس میں ترمیم' : 'Edit Invoice') : copyBill ? (ur ? 'انوائس کاپی' : 'Copy Invoice') : (ur ? 'نئی رسید' : 'New Receipt')}
-        </button>
-      </div>
+      {mode === 'history' ? (
+        <div className="flex items-center justify-between gap-2 mb-3">
+          <h1 className="text-xl font-bold">{ur ? 'رسیدیں' : 'Receipts'}</h1>
+          <button
+            type="button"
+            onClick={openNew}
+            className="rounded-xl bg-primary px-3.5 py-2 text-xs font-bold text-white cursor-pointer"
+          >
+            + {ur ? 'نئی رسید' : 'New Receipt'}
+          </button>
+        </div>
+      ) : (
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setCopyBill(null)
+              setEditBill(null)
+              setMode('history')
+            }}
+            className="rounded-xl border border-border bg-card px-3 py-2 text-xs font-bold text-primary cursor-pointer"
+          >
+            ← {ur ? 'رسیدیں' : 'Receipt History'}
+          </button>
+          <span className="text-xs font-bold text-muted-foreground">{modeTitle}</span>
+        </div>
+      )}
 
       {mode === 'history' && (
         <>
@@ -168,13 +176,6 @@ export default function Receipts() {
               {t('loadMore')} ({remaining})
             </button>
           )}
-          <button
-            type="button"
-            onClick={openNew}
-            className="w-full mt-3 py-3 rounded-2xl bg-primary text-white text-sm font-bold cursor-pointer"
-          >
-            + {ur ? 'نئی رسید بنائیں' : 'New Receipt'}
-          </button>
         </>
       )}
 
