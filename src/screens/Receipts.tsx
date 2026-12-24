@@ -17,6 +17,7 @@ export default function Receipts() {
   const ur = lang === 'ur'
   const bills = useStore((s) => s.bills)
   const settings = useStore((s) => s.settings)
+  const deleteSaleBill = useStore((s) => s.deleteSaleBill)
   const [mode, setMode] = useState<'history' | 'new'>(() =>
     useStore.getState().bills.filter(isSaleBill).length > 0 ? 'history' : 'new',
   )
@@ -134,6 +135,20 @@ export default function Receipts() {
                     }}
                   >
                     {ur ? 'نئے انوائس میں کاپی کریں' : 'Copy to new invoice'}
+                  </button>
+                  <button
+                    className={`${actions} border-destructive/30 text-destructive`}
+                    onClick={() => {
+                      if (!confirm(ur ? `انوائس نمبر ${b.no} حذف کریں؟` : `Delete invoice #${b.no}?`)) return
+                      if (viewBill?.id === b.id) setViewBill(null)
+                      if (editBill?.id === b.id) {
+                        setEditBill(null)
+                        setMode('history')
+                      }
+                      deleteSaleBill(b.id)
+                    }}
+                  >
+                    {ur ? 'حذف کریں' : 'Delete'}
                   </button>
                 </div>
               </li>

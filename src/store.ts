@@ -60,6 +60,8 @@ interface State {
     discountValue: number
     totalOverride?: number
   }) => Bill
+  /** Delete a saved sale invoice and its linked ledger credit row. */
+  deleteSaleBill: (billId: string) => void
   addLedgerEntry: (input: { customerId: string; customerName: string; phone?: string; kind: 'credit' | 'payment'; amount: number; note?: string; at?: string }) => void
   updateLedgerEntry: (billId: string, patch: { entryKind?: 'credit' | 'payment'; amount?: number; note?: string; at?: string; customerName?: string; phone?: string }) => void
   deleteLedgerEntry: (billId: string) => void
@@ -537,6 +539,24 @@ export const useStore = create<State>()(
 
         set({ bills: nextBills })
         return updated
+      },
+
+      deleteSaleBill: (billId) => {
+        const s = get()
+        const existing = s.bills.find((b) => b.id === billId)
+        if (!existing) return
+        const nextBills: Bill[] = []
+        for (const b of s.bills) {
+          if (b.id === billId) continue
+          const rec = b.record ?? b.items[0]?.record
+          // Drop the credit ledger row this invoice posted when it was saved.
+          if (rec?.type === 'ledger' && rec.ledger.entryKind === 'credit' &&
+            (rec.ledger.billId ? rec.ledger.billId === existing.id : rec.ledger.billNo === existing.no)) {
+            continue
+          }
+          nextBills.push(b)
+        }
+        set({ bills: nextBills })
       },
 
       addLedgerEntry: ({ customerId, customerName, phone, kind, amount, note, at: atInput }) => {
