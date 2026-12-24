@@ -107,7 +107,13 @@ export default function ReminderModal({
   if (settings.bankName) lines.push(`Bank Name: ${settings.bankName}`)
   if (settings.bankIban) lines.push(`Bank Account: ${settings.bankIban}`)
   if (settings.bankTitle) lines.push(`Account Title: ${settings.bankTitle}`)
-  const reminderText = lines.join('\n')
+  // The text message (WhatsApp or Messages) carries only the shop's bank account
+  // details; the full reminder is in the image card above it.
+  const bankLines: string[] = []
+  if (settings.bankName) bankLines.push(`Bank Name : ${settings.bankName}`)
+  if (settings.bankIban) bankLines.push(`Bank Account : ${settings.bankIban}`)
+  if (settings.bankTitle) bankLines.push(`Account Title: ${settings.bankTitle}`)
+  const reminderText = bankLines.length ? bankLines.join('\n') : lines.join('\n')
   const digits = waPhone(phone)
   const encodedText = encodeURIComponent(reminderText)
   const isMobile = typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
