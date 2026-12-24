@@ -109,7 +109,17 @@ export default function ReminderModal({
   if (settings.bankTitle) lines.push(`Account Title: ${settings.bankTitle}`)
   const reminderText = lines.join('\n')
   const digits = waPhone(phone)
-  const waHref = `https://wa.me/${digits}?text=${encodeURIComponent(reminderText)}`
+  const encodedText = encodeURIComponent(reminderText)
+  const isMobile = typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
+  // With a number we open that customer's chat; with a blank number the app's own
+  // scheme opens WhatsApp directly on the phone so any contact can be picked.
+  const waHref = digits
+    ? `https://wa.me/${digits}?text=${encodedText}`
+    : isMobile
+      ? `whatsapp://send?text=${encodedText}`
+      : `https://wa.me/?text=${encodedText}`
+  const smsDigits = phone.replace(/[^\d+]/g, '')
+  const smsHref = `sms:${smsDigits}?body=${encodedText}`
 
   return createPortal(
     <div
@@ -173,7 +183,7 @@ export default function ReminderModal({
         </div>
         {!digits && (
           <p className="mt-1.5 text-[11px] text-muted-foreground">
-            {ur ? 'نمبر لکھیں تو چیٹ سیدھی گاہک کی کھلے گی؛ خالی چھوڑیں تو واٹس ایپ میں رابطہ چنیں۔' : 'Enter the number to open the customer\'s chat directly, or leave it blank to pick a contact in WhatsApp.'}
+            {ur ? 'نمبر لکھیں تو چیٹ سیدھی گاہک کی کھلے گی؛ خالی چھوڑیں تو واٹس ایپ یا میسجز میں اپنی مرضی کا رابطہ چنیں۔' : 'Enter the number to open the customer\'s chat directly, or leave it blank to pick any contact in WhatsApp or Messages.'}
           </p>
         )}
 
@@ -201,11 +211,15 @@ export default function ReminderModal({
         <div className="grid gap-3 mt-4">
           <a
             href={waHref}
-            target="_blank"
-            rel="noopener noreferrer"
             className="w-full py-3.5 rounded-xl bg-primary text-white font-semibold text-center cursor-pointer"
           >
-            {ur ? 'واٹس ایپ پر میسج بھیجیں' : 'Send reminder on WhatsApp'}
+            {ur ? 'واٹس ایپ پر یاد دہانی بھیجیں' : 'Send Reminder on WhatsApp'}
+          </a>
+          <a
+            href={smsHref}
+            className="w-full py-3.5 rounded-xl border border-primary text-primary font-semibold text-center cursor-pointer"
+          >
+            {ur ? 'میسجز پر ٹیکسٹ بھیجیں' : 'Send Reminder As Text'}
           </a>
           <button
             type="button"

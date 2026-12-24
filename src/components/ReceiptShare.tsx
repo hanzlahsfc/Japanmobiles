@@ -97,7 +97,7 @@ export default function ReceiptShare({ paper, bill, settings }: {
     setTimeout(() => URL.revokeObjectURL(link.href), 60000)
   }
   return <div className="grid gap-3">
-    <a href={waHref} target="_blank" rel="noopener noreferrer"
+    <a href={waHref}
       className="block w-full py-3 rounded-xl bg-primary text-white text-center font-semibold">
       {ur ? 'محفوظ کر کے واٹس ایپ پر بھیجیں' : 'Save & Send'}
     </a>
