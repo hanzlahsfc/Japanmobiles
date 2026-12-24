@@ -32,7 +32,6 @@ export default function ReminderModal({
   onClose: () => void
 }) {
   const ur = settings.language === 'ur'
-  const cardRef = useRef<HTMLDivElement>(null)
   const captureRef = useRef<HTMLDivElement>(null)
   const [file, setFile] = useState<File | null>(null)
   const [ready, setReady] = useState(false)
@@ -94,15 +93,6 @@ export default function ReminderModal({
     return () => { active = false }
   }, [displayName, balance, settings, salutation])
 
-  const download = () => {
-    if (!file) return
-    const link = document.createElement('a')
-    link.href = URL.createObjectURL(file)
-    link.download = file.name
-    link.click()
-    setTimeout(() => URL.revokeObjectURL(link.href), 60000)
-  }
-
   const sharePic = async () => {
     if (!file || sharing) {
       if (!file) setNote(ur ? 'تصویر تیار نہیں ہو سکی۔' : 'The reminder picture could not be prepared.')
@@ -110,10 +100,9 @@ export default function ReminderModal({
     }
     setSharing(true)
     setNote('')
-    // WhatsApp links cannot carry a local image file, so save the pic to the
-    // phone gallery and copy it to the clipboard, then open WhatsApp directly
-    // where it can be attached/pasted in the chosen chat.
-    try { download() } catch { /* ignore */ }
+    // Do not save the pic to the gallery. Copy it to the clipboard when the
+    // browser allows it and open WhatsApp directly so the contact can be picked
+    // and the pic pasted/sent from WhatsApp itself.
     try {
       if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
         await navigator.clipboard.write([new ClipboardItem({ 'image/png': file })])
@@ -128,8 +117,8 @@ export default function ReminderModal({
         ? `whatsapp://send?text=${encoded}`
         : `https://wa.me/?text=${encoded}`
     setNote(ur
-      ? 'تصویر محفوظ ہو گئی ہے، واٹس ایپ کھل رہا ہے — رابطہ چنیں اور تصویر منسلک کر دیں۔'
-      : 'Pic saved — opening WhatsApp, pick a contact and attach the pic.')
+      ? 'واٹس ایپ کھل رہا ہے — رابطہ چنیں اور خود بھیج دیں۔'
+      : 'Opening WhatsApp — choose a contact and send from there.')
     window.setTimeout(() => {
       if (isMobile) window.location.href = waHref
       else window.open(waHref, '_blank', 'noopener')
@@ -145,7 +134,7 @@ export default function ReminderModal({
       onClick={(e) => { if (e.target === e.currentTarget) onClose() }}
     >
       <div className="bg-card w-full max-w-md rounded-t-2xl sm:rounded-2xl p-5 animate-slide-up max-h-[92dvh] overflow-y-auto">
-        <div ref={cardRef} className="mx-auto w-full max-w-[340px]">
+        <div className="mx-auto w-full max-w-[340px]">
           <ReminderCard
             customerName={displayName.trim() || 'Customer'}
             balance={balance}
