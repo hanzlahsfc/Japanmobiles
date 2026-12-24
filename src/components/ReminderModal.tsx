@@ -93,19 +93,12 @@ export default function ReminderModal({
     return () => { active = false }
   }, [displayName, balance, settings, salutation])
 
-  const sharePic = async () => {
-    if (!file || sharing) {
-      if (!file) setNote(ur ? 'تصویر تیار نہیں ہو سکی۔' : 'The reminder picture could not be prepared.')
-      return
-    }
-    setSharing(true)
-    setNote('')
-    // Do not save the pic to the gallery. Copy it to the clipboard when the
-    // browser allows it and open WhatsApp directly so the contact can be picked
-    // and the pic pasted/sent from WhatsApp itself.
+  const openWhatsAppDirect = () => {
+    // Fallback when the browser cannot share files: copy the pic and open
+    // WhatsApp directly with the bank text so the contact can be picked there.
     try {
-      if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
-        await navigator.clipboard.write([new ClipboardItem({ 'image/png': file })])
+      if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write && file) {
+        void navigator.clipboard.write([new ClipboardItem({ 'image/png': file })]).catch(() => {})
       }
     } catch { /* clipboard is optional */ }
     const digits = waPhone(phone)
@@ -116,14 +109,38 @@ export default function ReminderModal({
       : isMobile
         ? `whatsapp://send?text=${encoded}`
         : `https://wa.me/?text=${encoded}`
-    setNote(ur
-      ? 'واٹس ایپ کھل رہا ہے — رابطہ چنیں اور خود بھیج دیں۔'
-      : 'Opening WhatsApp — choose a contact and send from there.')
     window.setTimeout(() => {
       if (isMobile) window.location.href = waHref
       else window.open(waHref, '_blank', 'noopener')
+    }, 300)
+  }
+
+  const sharePic = async () => {
+    if (!file || sharing) {
+      if (!file) setNote(ur ? 'تصویر تیار نہیں ہو سکی۔' : 'The reminder picture could not be prepared.')
+      return
+    }
+    setSharing(true)
+    setNote('')
+    // The picture itself can only be handed to WhatsApp through the Android
+    // share sheet (Web Share API with files) — links like wa.me carry text only.
+    if (navigator.share && navigator.canShare?.({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], text: reminderText, title: 'Payment reminder' })
+        setNote(ur ? 'تصویر بھیج دی گئی۔' : 'Reminder picture sent.')
+      } catch (error) {
+        if (!(error instanceof DOMException && error.name === 'AbortError')) {
+          setNote(ur ? 'شیئر نہیں ہو سکا، واٹس ایپ کھول رہے ہیں۔' : 'Could not share the pic — opening WhatsApp instead.')
+          openWhatsAppDirect()
+        }
+      } finally {
+        setSharing(false)
+      }
+    } else {
+      setNote(ur ? 'اس براؤزر میں تصویر شیئر نہیں ہو سکتی، واٹس ایپ کھول رہے ہیں۔' : 'Pic sharing is not available in this browser — opening WhatsApp instead.')
+      openWhatsAppDirect()
       setSharing(false)
-    }, 700)
+    }
   }
 
   return createPortal(
@@ -222,7 +239,10 @@ export default function ReminderModal({
             {sharing ? '…' : ur ? 'تصویر بھیجیں' : 'Send Reminder As Pic'}
           </button>
         </div>
-        {note && <p className="mt-2 text-xs text-muted-foreground" role="status">{note}</p>}
+        <p className="mt-2 text-[11px] text-muted-foreground">
+          {ur ? 'Send Reminder As Pic dabane pe WhatsApp چنیں (نہ ملے تو More میں) پھر رابطہ چنیں — تصویر اور بینک تفصیل ساتھ جائیں گے۔' : 'Send Reminder As Pic opens the share sheet — pick WhatsApp (or More → WhatsApp), then the contact; the pic goes with the bank details.'}
+        </p>
+        {note && <p className="mt-1 text-xs text-muted-foreground" role="status">{note}</p>}
       </div>
     </div>,
     document.body,
