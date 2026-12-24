@@ -32,6 +32,7 @@ export default function ReminderModal({
 }) {
   const ur = settings.language === 'ur'
   const cardRef = useRef<HTMLDivElement>(null)
+  const captureRef = useRef<HTMLDivElement>(null)
   const [file, setFile] = useState<File | null>(null)
   const [ready, setReady] = useState(false)
   const [sharing, setSharing] = useState(false)
@@ -44,14 +45,20 @@ export default function ReminderModal({
   useBackButton(true, onClose)
 
   useEffect(() => {
-    const node = cardRef.current
+    const node = captureRef.current
     if (!node) return
     let active = true
     async function prepare() {
       try {
         const { toBlob } = await import('html-to-image')
         await Promise.all(Array.from(node!.querySelectorAll('img'), (img) => img.decode()))
-        const blob = await toBlob(node!, { pixelRatio: 2, backgroundColor: 'white' })
+        const blob = await toBlob(node!, {
+          pixelRatio: 2,
+          width: node!.offsetWidth,
+          height: node!.offsetHeight,
+          backgroundColor: '#ffffff',
+          style: { margin: '0', boxShadow: 'none' },
+        })
         if (!blob) throw new Error('empty')
         if (active) {
           setFile(new File([blob], `reminder-${displayName.replace(/\W+/g, '-') || 'customer'}.png`, { type: 'image/png' }))
@@ -69,7 +76,7 @@ export default function ReminderModal({
     if (file && navigator.share && navigator.canShare?.({ files: [file] })) {
       setSharing(true)
       try {
-        await navigator.share({ files: [file], title: 'Payment reminder' })
+        await navigator.share({ files: [file], text: reminderText, title: 'Payment reminder' })
       } catch (error) {
         if (!(error instanceof DOMException && error.name === 'AbortError')) setManual(true)
       } finally {
@@ -91,20 +98,16 @@ export default function ReminderModal({
 
   const shop = settings.shopName && settings.shopName !== 'My Shop' ? settings.shopName : 'Japan Mobiles & Accessories'
   const amount = Math.abs(balance).toLocaleString('en-PK', { maximumFractionDigits: 2 })
-  const reminderText = owes
-    ? [
-        'Friendly Reminder',
-        `From ${shop}`,
-        `Dear, ${displayName.trim() || 'Customer'}`,
-        `Balance Rs ${amount} is outstanding in your ledger.`,
-        'Please Send Your Payment Today, Thanks',
-      ].join('\n\n')
-    : [
-        'Friendly Reminder',
-        `From ${shop}`,
-        `Dear, ${displayName.trim() || 'Customer'}`,
-        `${balance === 0 ? 'No payment is due. Thank you!' : `Advance Rs ${amount}`}`,
-      ].join('\n\n')
+  const dateStr = [today.getDate(), today.getMonth() + 1, today.getFullYear()].join('/')
+  const lines = ['Friendly Reminder', `From ${shop}`, `${salutation} ${displayName.trim() || 'Customer'},`]
+  if (owes) lines.push(`Payable Amount: Rs ${amount}`, 'Please send your payment today. Thanks.')
+  else if (balance === 0) lines.push('No payment is due. Thank you!')
+  else lines.push(`Advance: Rs ${amount}`, 'No payment is due. Thank you!')
+  lines.push(`Date: ${dateStr}`)
+  if (settings.bankName) lines.push(`Bank Name: ${settings.bankName}`)
+  if (settings.bankIban) lines.push(`Bank Account: ${settings.bankIban}`)
+  if (settings.bankTitle) lines.push(`Account Title: ${settings.bankTitle}`)
+  const reminderText = lines.join('\n')
   const digits = waPhone(phone)
   const waHref = `https://wa.me/${digits}?text=${encodeURIComponent(reminderText)}`
 
@@ -116,7 +119,7 @@ export default function ReminderModal({
       onClick={(e) => { if (e.target === e.currentTarget) onClose() }}
     >
       <div className="bg-card w-full max-w-md rounded-t-2xl sm:rounded-2xl p-5 animate-slide-up max-h-[92dvh] overflow-y-auto">
-        <div ref={cardRef} className="mx-auto w-fit max-w-full">
+        <div ref={cardRef} className="mx-auto w-full max-w-[340px]">
           <ReminderCard
             customerName={displayName.trim() || 'Customer'}
             balance={balance}
@@ -124,6 +127,23 @@ export default function ReminderModal({
             settings={settings}
             salutation={salutation}
           />
+        </div>
+        {/* Fixed 340px offscreen copy used for the shared PNG so the capture is always centered.
+            The captured node itself must stay in-flow (static) inside the offscreen wrapper,
+            otherwise html-to-image renders the fixed position into a blank image. */}
+        <div
+          aria-hidden="true"
+          style={{ position: 'fixed', left: -9999, top: 0, pointerEvents: 'none' }}
+        >
+          <div ref={captureRef} style={{ width: 340, background: '#ffffff' }}>
+            <ReminderCard
+              customerName={displayName.trim() || 'Customer'}
+              balance={balance}
+              date={today}
+              settings={settings}
+              salutation={salutation}
+            />
+          </div>
         </div>
 
         {!owes && (
@@ -151,6 +171,11 @@ export default function ReminderModal({
             />
           </label>
         </div>
+        {!digits && (
+          <p className="mt-1.5 text-[11px] text-muted-foreground">
+            {ur ? 'نمبر لکھیں تو چیٹ سیدھی گاہک کی کھلے گی؛ خالی چھوڑیں تو واٹس ایپ میں رابطہ چنیں۔' : 'Enter the number to open the customer\'s chat directly, or leave it blank to pick a contact in WhatsApp.'}
+          </p>
+        )}
 
         <div className="mt-3">
           <div className="mb-1.5 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
@@ -195,14 +220,6 @@ export default function ReminderModal({
               {ur ? 'تصویر محفوظ کریں' : 'Save image'}
             </button>
           )}
-          <a
-            href={'https://wa.me/?text=' + encodeURIComponent(reminderText)}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="w-full py-3 rounded-xl border border-border font-semibold text-center"
-          >
-            {ur ? 'واٹس ایپ پر متن بھیجیں' : 'Send text on WhatsApp'}
-          </a>
           {manual && (
             <div className="text-sm" role="status">
               <p className="text-muted-foreground">

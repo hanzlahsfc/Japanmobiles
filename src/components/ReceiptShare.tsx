@@ -1,5 +1,42 @@
 import { useEffect, useState, type RefObject } from 'react'
 import type { Bill, Settings } from '../types'
+import { unitLabel } from '../lib/bill'
+
+function waPhone(raw: string) {
+  let digits = raw.replace(/\D/g, '')
+  if (!digits) return ''
+  if (digits.startsWith('00')) digits = digits.slice(2)
+  if (digits.startsWith('0')) digits = '92' + digits.slice(1)
+  else if (digits.length === 10 && !digits.startsWith('92')) digits = '92' + digits
+  return digits
+}
+
+export function invoiceText(bill: Bill, settings: Settings) {
+  const num = (n: number) => n.toLocaleString('en-PK', { maximumFractionDigits: 2 })
+  const shop = settings.shopName && settings.shopName !== 'My Shop' ? settings.shopName : 'Japan Mobiles & Accessories'
+  const dateStr = new Date(bill.date).toLocaleDateString('en-GB')
+  const pay = bill.payMethod === 'cash' ? 'Cash' : bill.payMethod === 'qr' ? 'Bank / QR' : 'Credit'
+  const lines: string[] = [`*${shop}*`, `Sales Invoice #${bill.no}`, `Date: ${dateStr}`]
+  if (bill.customer) lines.push(`Customer: ${bill.customer}`)
+  lines.push('', '*Items:*')
+  bill.items.forEach((item, i) => {
+    const disc = Number((item as { discount?: number }).discount) || 0
+    const qty = `${num(item.qty)}${item.unit !== 'piece' ? ' ' + unitLabel(item.unit, settings.language) : ''}`
+    lines.push(`${i + 1}. ${item.name}`)
+    lines.push(`   ${qty} x Rs ${num(item.price)} = Rs ${num(item.amount)}${disc > 0 ? ` (Dis. Rs ${num(disc)})` : ''}`)
+  })
+  const totalDiscount = Math.round((bill.items.reduce((sum, item) => sum + (Number((item as { discount?: number }).discount) || 0), 0) + (bill.discountAmount || 0)) * 100) / 100
+  lines.push('')
+  lines.push(`Total Qty: ${num(bill.items.reduce((sum, item) => sum + item.qty, 0))}`)
+  if (totalDiscount > 0) lines.push(`Discount: Rs ${num(totalDiscount)}`)
+  lines.push(`*Total Amount: Rs ${num(bill.total)}*`)
+  lines.push(`Payment: ${pay}`)
+  const remarks = bill.invoice?.remarks?.trim()
+  if (remarks) lines.push(`Remarks: ${remarks}`)
+  if (settings.reminderPhones?.trim()) lines.push(`Contact: ${settings.reminderPhones.trim()}`)
+  lines.push('', 'Thank you!')
+  return lines.join('\n')
+}
 
 export default function ReceiptShare({ paper, bill, settings }: {
   paper: RefObject<HTMLDivElement | null>
@@ -34,11 +71,16 @@ export default function ReceiptShare({ paper, bill, settings }: {
 
   const ready = result?.bill === bill && result.settings === settings
   const file = ready ? result.file : null
+  const text = invoiceText(bill, settings)
+  const phone = bill.customerPhone || bill.items[0]?.customerPhone || ''
+  const digits = waPhone(phone)
+  const waHref = `https://wa.me/${digits}?text=${encodeURIComponent(text)}`
+
   const share = async () => {
     if (file && navigator.share && navigator.canShare?.({ files: [file] })) {
       setSharing(true)
       try {
-        await navigator.share({ files: [file], title: `Invoice #${bill.no}` })
+        await navigator.share({ files: [file], text, title: `Invoice #${bill.no}` })
       } catch (error) {
         if (!(error instanceof DOMException && error.name === 'AbortError')) setManual(true)
       } finally { setSharing(false) }
@@ -54,20 +96,24 @@ export default function ReceiptShare({ paper, bill, settings }: {
     link.click()
     setTimeout(() => URL.revokeObjectURL(link.href), 60000)
   }
-  return <div>
+  return <div className="grid gap-3">
+    <a href={waHref} target="_blank" rel="noopener noreferrer"
+      className="block w-full py-3 rounded-xl bg-primary text-white text-center font-semibold">
+      {ur ? 'محفوظ کر کے واٹس ایپ پر بھیجیں' : 'Save & Send'}
+    </a>
+    {!digits && <p className="text-xs text-muted-foreground text-center">
+      {ur ? 'گاہک کا واٹس ایپ نمبر انوائس میں لکھیں تاکہ سیدھا اسی کی چیٹ کھلے۔' : 'Add the customer\'s WhatsApp number on the invoice to open their chat directly.'}
+    </p>}
     <button type="button" disabled={!ready || sharing} onClick={() => void share()}
       className="w-full py-3 rounded-xl border border-primary text-primary font-semibold disabled:opacity-50">
-      {ur ? 'محفوظ کر کے بھیجیں' : 'Save & Send'}
+      {sharing ? '…' : ur ? 'انوائس تصویر شیئر کریں' : 'Share invoice image'}
     </button>
-    {manual && ready && <div className="mt-2 text-sm" role="status">
-      <p>{file
-        ? (ur ? 'تصویر محفوظ کریں، پھر واٹس ایپ چیٹ میں منسلک کریں۔' : 'Save the invoice image, then attach it in your WhatsApp chat.')
-        : (ur ? 'تصویر تیار نہیں ہو سکی۔ رسید بطور متن بھیجیں۔' : 'The image could not be prepared. You can share the receipt as text.')}</p>
-      <div className="flex gap-4 mt-2 font-semibold text-primary">
-        {file && <button type="button" onClick={download}>{ur ? 'تصویر محفوظ کریں' : 'Save invoice image'}</button>}
-        <a href={'https://wa.me/?text=' + encodeURIComponent(file ? `Invoice #${bill.no}` : paper.current?.innerText ?? '')}
-          target="_blank" rel="noopener noreferrer">{ur ? 'واٹس ایپ کھولیں' : 'Open WhatsApp'}</a>
-      </div>
+    {file && <button type="button" onClick={download}
+      className="w-full py-3 rounded-xl border border-border font-semibold">
+      {ur ? 'تصویر محفوظ کریں' : 'Save invoice image'}
+    </button>}
+    {manual && <div className="text-sm" role="status">
+      <p className="text-muted-foreground">{ur ? 'تصویر محفوظ کر کے واٹس ایپ چیٹ میں منسلک کریں۔' : 'Save the invoice image, then attach it in your WhatsApp chat.'}</p>
     </div>}
   </div>
 }

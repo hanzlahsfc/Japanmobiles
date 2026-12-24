@@ -5,7 +5,7 @@ import { stripEmoji } from './bill'
 type ElementStyle = { x: number; y: number; size: number; text: string }
 export const tagDefaults = {
   title: { text: 'Japan', x: 50, y: 9, size: 36 },
-  subtitle: { text: 'Mobile & Accessories', x: 50, y: 26, size: 18 },
+  subtitle: { text: 'Mobile & Accessories', x: 50, y: 26, size: 21 },
   product: { text: '{name} {price}', x: 50, y: 44, size: 17 },
   bars: { text: '{barcode}', x: 50, y: 61, size: 44 },
   caption: { text: '{barcode}', x: 50, y: 78, size: 15 },
@@ -77,6 +77,11 @@ export function tagElement(template: TagTemplate, key: TagKey) {
   if (key === 'subtitle' && element.text.trim() === 'Mobiles & Accessories') {
     element.text = tagDefaults.subtitle.text
   }
+  // The shop asked for the subtitle to be a little bigger on labels, including
+  // old saved templates that still carry the earlier 18px size.
+  if (key === 'subtitle' && element.text.trim() === 'Mobile & Accessories' && element.size <= 18) {
+    element.size = tagDefaults.subtitle.size
+  }
   return element
 }
 
@@ -142,7 +147,8 @@ export function renderTag(p: TagProduct, settings: Settings, now = new Date()) {
     Math.round(subtitle.y / 100 * height),
     Math.ceil(titleTop + titleLineHeight + subtitleSize / 2),
   )
-  const nameTop = subtitleY + subtitleSize / 2 + 3
+  // Leave a clear gap between "Mobile & Accessories" and the item name.
+  const nameTop = subtitleY + subtitleSize / 2 + 9
 
   // Warranty is a write-in blank. Old records may hold a period text, an end
   // date, or the toggle marker in the saved template — any of them means ON.
@@ -229,7 +235,7 @@ export function renderTag(p: TagProduct, settings: Settings, now = new Date()) {
 
   const product = tagElement(template, 'product')
   const priceSize = Math.max(11, Math.round(product.size * height / 240))
-  const priceY = Math.round(height * 0.46)
+  const priceY = Math.round(height * 0.48)
   const priceTop = priceY - priceSize / 2
   const nameBottom = priceTop - 3
 

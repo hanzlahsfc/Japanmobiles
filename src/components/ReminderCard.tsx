@@ -25,8 +25,8 @@ export default function ReminderCard({
   return (
     <div
       dir="ltr"
-      className="w-[340px] max-w-full rounded-2xl overflow-hidden text-center"
-      style={{ background: '#ffffff', boxShadow: '0 8px 30px rgba(0,0,0,0.18)' }}
+      className="w-full rounded-2xl overflow-hidden text-center"
+      style={{ background: '#ffffff' }}
     >
       <div
         className="px-5 py-4 text-white"

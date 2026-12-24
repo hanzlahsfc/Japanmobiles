@@ -10,14 +10,15 @@ import type { Bill, CartLine } from '../types'
 // Per-line discount (Rs) is optional on older carts/invoices — treat it as 0.
 const lineDiscount = (l: CartLine) => Math.max(0, (l as CartLine & { discount?: number }).discount ?? 0)
 
-export default function ReceiptEditor({ original, onDone }: { original?: Bill; onDone?: () => void }) {
+export default function ReceiptEditor({ original, editingBill, onDone }: { original?: Bill; editingBill?: Bill; onDone?: () => void }) {
   const { t, lang } = useLang()
   const settings = useStore(s => s.settings)
   const cart = useStore(s => s.cart)
-  const [copy, setCopy] = useState<CartLine[]>(() => original?.items.map((item, i) => ({ ...item, key: String(i) })) ?? [])
-  const [editing, setEditing] = useState<Bill | null>(null)
+  const seed = editingBill ?? original
+  const [copy, setCopy] = useState<CartLine[]>(() => seed?.items.map((item, i) => ({ ...item, key: String(i) })) ?? [])
+  const [editing, setEditing] = useState<Bill | null>(editingBill ?? null)
   const userName = useStore(s => s.users.find(u => u.id === s.sessionUserId)?.name)
-  const [remarks, setRemarks] = useState(original?.invoice?.remarks ?? '')
+  const [remarks, setRemarks] = useState(seed?.invoice?.remarks ?? '')
   const add = useStore(s => s.addCustomToCart)
   const updateCartLine = useStore(s => s.updateCartLine)
   const remove = useStore(s => s.removeLine)
@@ -34,9 +35,9 @@ export default function ReceiptEditor({ original, onDone }: { original?: Bill; o
     ? Math.max(0, Number(totalOverride))
     : undefined
   const effectiveTotal = overrideValue ?? totals.total
-  const [customer, setCustomer] = useState(original?.customer ?? '')
-  const [customerId, setCustomerId] = useState(original?.customerId ?? '')
-  const [customerPhone, setCustomerPhone] = useState(original?.customerPhone ?? '')
+  const [customer, setCustomer] = useState(seed?.customer ?? '')
+  const [customerId, setCustomerId] = useState(seed?.customerId ?? '')
+  const [customerPhone, setCustomerPhone] = useState(seed?.customerPhone ?? '')
   const [contactMsg, setContactMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
   const bills = useStore(s => s.bills)
   const products = useStore(s => s.products)
@@ -70,10 +71,10 @@ export default function ReceiptEditor({ original, onDone }: { original?: Bill; o
   }, [bills, products])
   const ensureCustomer = useStore(s => s.ensureCustomer)
   const [method, setMethod] = useState<'cash' | 'qr' | 'credit'>(
-    original?.payMethod === 'qr' || original?.payMethod === 'credit' ? original.payMethod : 'cash'
+    seed?.payMethod === 'qr' || seed?.payMethod === 'credit' ? seed.payMethod : 'cash'
   )
   const [bill, setBill] = useState<Bill | null>(null)
-  const [billNo, setBillNo] = useState(() => String(billSeq))
+  const [billNo, setBillNo] = useState(() => String(editingBill?.no ?? billSeq))
   const [query, setQuery] = useState('')
   const [viewBill, setViewBill] = useState<Bill | null>(null)
   const q = query.trim().toLowerCase()
@@ -168,6 +169,11 @@ export default function ReceiptEditor({ original, onDone }: { original?: Bill; o
   }
 
   const cancelEdit = () => {
+    if (editingBill) {
+      setEditing(null)
+      onDone?.()
+      return
+    }
     setEditing(null)
     setCopy([])
     setCustomer(''); setCustomerId(''); setCustomerPhone('')

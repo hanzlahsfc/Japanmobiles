@@ -17,7 +17,14 @@ export default function Invoice({ bill, settings }: { bill: Bill; settings: Sett
       {settings.receiptShowLogo && settings.shopLogo && <img src={settings.shopLogo} alt="" />}
       <strong className={japanHeading ? 'invoice-japan' : undefined}>{japanHeading ? 'Japan' : shop}</strong>
       {japanHeading && <div>Mobiles &amp; Accessories</div>}
-      {shopAddress && <div>{shopAddress}</div>}
+      {shopAddress && (() => {
+        // Keep the city name together on its own line, never split as "Mandi / Bahauddin".
+        const match = shopAddress.match(/^(.*?)[,\s]+(Mandi\s+Bahauddin\.?)$/i)
+        if (match && match[1].trim()) {
+          return <div><div>{match[1].replace(/[,\s]+$/, '')}</div><div style={{ whiteSpace: 'nowrap' }}>{match[2]}</div></div>
+        }
+        return <div>{shopAddress}</div>
+      })()}
       {settings.phone && <div>{label('Phone', 'فون')}: {settings.phone}</div>}
       <h2>{label('SALES INVOICE', 'سیلز انوائس')}</h2>
     </header>

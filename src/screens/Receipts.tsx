@@ -21,6 +21,7 @@ export default function Receipts() {
     useStore.getState().bills.filter(isSaleBill).length > 0 ? 'history' : 'new',
   )
   const [copyBill, setCopyBill] = useState<Bill | null>(null)
+  const [editBill, setEditBill] = useState<Bill | null>(null)
   const [viewBill, setViewBill] = useState<Bill | null>(null)
   const [query, setQuery] = useState('')
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
@@ -49,6 +50,14 @@ export default function Receipts() {
 
   const openNew = () => {
     setCopyBill(null)
+    setEditBill(null)
+    setMode('new')
+  }
+
+  const openEdit = (bill: Bill) => {
+    setViewBill(null)
+    setCopyBill(null)
+    setEditBill(bill)
     setMode('new')
   }
 
@@ -72,7 +81,7 @@ export default function Receipts() {
             mode === 'new' ? 'bg-secondary text-white shadow-md' : 'bg-card border border-border text-muted-foreground'
           }`}
         >
-          {copyBill ? (ur ? 'انوائس کاپی' : 'Copy Invoice') : (ur ? 'نئی رسید' : 'New Receipt')}
+          {editBill ? (ur ? 'انوائس میں ترمیم' : 'Edit Invoice') : copyBill ? (ur ? 'انوائس کاپی' : 'Copy Invoice') : (ur ? 'نئی رسید' : 'New Receipt')}
         </button>
       </div>
 
@@ -120,6 +129,7 @@ export default function Receipts() {
                     className={actions}
                     onClick={() => {
                       setCopyBill(b)
+                      setEditBill(null)
                       setMode('new')
                     }}
                   >
@@ -155,10 +165,12 @@ export default function Receipts() {
 
       {mode === 'new' && (
         <ReceiptEditor
-          key={copyBill?.id ?? 'new'}
-          original={copyBill ?? undefined}
+          key={editBill ? `edit-${editBill.id}` : copyBill?.id ?? 'new'}
+          original={editBill ? undefined : copyBill ?? undefined}
+          editingBill={editBill ?? undefined}
           onDone={() => {
             setCopyBill(null)
+            setEditBill(null)
             setMode('history')
           }}
         />
@@ -169,6 +181,7 @@ export default function Receipts() {
         settings={settings}
         onClose={() => setViewBill(null)}
         closeLabel={t('dismiss')}
+        onEdit={viewBill ? () => openEdit(viewBill) : undefined}
       />
     </div>
   )

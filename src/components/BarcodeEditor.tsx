@@ -226,6 +226,17 @@ export default function BarcodeEditor({ original }: { original?: BarcodeLogEntry
         </select>
       </label>
       <label>{t('name')}<input required className={field} value={name} onChange={(e) => setName(e.target.value)} /></label>
+      <label>{ur ? 'بارکوڈ / کوڈ' : 'Barcode / code'}
+        <input
+          className={field}
+          value={barcode}
+          onChange={(e) => setBarcode(e.target.value)}
+          placeholder={ur ? 'خالی چھوڑیں تو خود بن جائے گا' : 'Leave blank to auto-generate'}
+        />
+        <span className="mt-1 block text-[11px] text-muted-foreground">
+          {ur ? 'یہی کوڈ بارکوڈ میں اور اس کے نیچے لکھا جائے گا۔' : 'This code is encoded in the barcode and printed under it.'}
+        </span>
+      </label>
       <label>{t('price')} ({settings.currency})<input required className={field} type="number" min="0" step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} /></label>
       {templateLayout === 'list' && (
         <label>{ur ? 'اضافی لائنیں (ہر لائن الگ)' : 'Item / price lines (one per line)'}
