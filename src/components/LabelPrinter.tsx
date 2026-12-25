@@ -4,6 +4,7 @@ import { useStore } from '../store'
 import { useLang } from '../useLang'
 import { toast } from '../lib/toast'
 import { renderTag } from '../lib/tag'
+import { CopiesInput } from './BarcodeEditor'
 import { printTags } from '../lib/labelpos'
 import { anyPrinterConnected, connectBluetoothPrinter, isAndroidBrowser, isIOS } from '../lib/printer'
 import { btSupported } from '../lib/blepos'
@@ -203,12 +204,10 @@ export default function LabelPrinter() {
             <div className="grid gap-1 text-[11px] font-semibold text-muted-foreground justify-items-center">
               <label className="flex flex-col items-center gap-0.5">
                 {t('qty')}
-                <input
-                  type="number"
-                  min={1}
-                  max={999}
+                <CopiesInput
                   value={copiesOf(key)}
-                  onChange={(e) => setCopies((prev) => ({ ...prev, [key]: Math.max(1, Math.min(999, Math.floor(Number(e.target.value)) || 1)) }))}
+                  onChange={(n) => setCopies((prev) => ({ ...prev, [key]: n }))}
+                  label={t('qty')}
                   className="w-16 rounded-lg border border-border bg-card px-2 py-1 text-center text-sm font-bold text-foreground"
                 />
               </label>

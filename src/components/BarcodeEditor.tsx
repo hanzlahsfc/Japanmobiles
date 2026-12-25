@@ -19,7 +19,7 @@ type LabelState = { canvas: HTMLCanvasElement; image: string; product: { name: s
  * replaces it, and the field can be cleared while typing instead of snapping
  * back to 1. Accepts multi-digit counts (up to 999).
  */
-function CopiesInput({
+export function CopiesInput({
   value,
   onChange,
   label,

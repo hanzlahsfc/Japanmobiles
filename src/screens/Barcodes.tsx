@@ -10,7 +10,7 @@ import { renderTag } from '../lib/tag'
 import { printTags } from '../lib/labelpos'
 import { anyPrinterConnected, connectBluetoothPrinter, isAndroidBrowser, isIOS } from '../lib/printer'
 import { btSupported } from '../lib/blepos'
-import BarcodeEditor from '../components/BarcodeEditor'
+import BarcodeEditor, { CopiesInput } from '../components/BarcodeEditor'
 import LabelPrinter from '../components/LabelPrinter'
 import type { BarcodeLogEntry, PurchaseRecord } from '../types'
 
@@ -276,12 +276,10 @@ function PurchasedItems({
               <div className="mt-2 flex flex-wrap items-end gap-2">
                 <label className="grid gap-0.5 text-[11px] font-semibold text-muted-foreground">
                   {t('qty')}
-                  <input
-                    type="number"
-                    min={1}
-                    max={999}
+                  <CopiesInput
                     value={copiesOf(bill.id)}
-                    onChange={(e) => setCopies((prev) => ({ ...prev, [bill.id]: Math.max(1, Math.min(999, Math.floor(Number(e.target.value)) || 1)) }))}
+                    onChange={(n) => setCopies((prev) => ({ ...prev, [bill.id]: n }))}
+                    label={t('qty')}
                     className="w-16 rounded-lg border border-border bg-card px-2 py-1 text-center text-sm font-bold text-foreground"
                   />
                 </label>
