@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import type { Settings } from '../types'
 import ReminderCard from './ReminderCard'
 import { useBackButton } from '../lib/useBackButton'
-import { copyImageToClipboard, openWhatsApp } from '../lib/share'
+import { copyImageToClipboard, openWhatsApp, shareImageViaNativeApp } from '../lib/share'
 
 const SALUTATIONS = ['Dear Brother', 'Dear Sister', 'Dear Uncle', 'Dear Aunty'] as const
 type Salutation = typeof SALUTATIONS[number]
@@ -126,6 +126,11 @@ export default function ReminderModal({
     setSharing(true)
     setNote('')
     setCopied(false)
+    if (await shareImageViaNativeApp(file, reminderText, waPhone(phone))) {
+      setNote(ur ? 'واٹس ایپ کھل رہا ہے — تصویر بھیجنے کے لیے رابطہ چنیں۔' : 'Opening WhatsApp — pick a contact to send the reminder picture.')
+      setSharing(false)
+      return
+    }
     const ok = await copyImageToClipboard(file)
     if (ok) {
       setCopied(true)

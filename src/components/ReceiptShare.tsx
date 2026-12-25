@@ -1,7 +1,7 @@
 import { useEffect, useState, type RefObject } from 'react'
 import type { Bill, Settings } from '../types'
 import { unitLabel } from '../lib/bill'
-import { copyImageToClipboard, openWhatsApp } from '../lib/share'
+import { copyImageToClipboard, openWhatsApp, shareImageViaNativeApp } from '../lib/share'
 
 function waPhone(raw: string) {
   let digits = raw.replace(/\D/g, '')
@@ -107,6 +107,12 @@ export default function ReceiptShare({ paper, bill, settings }: {
     setManual(false)
     setCopied(false)
     setStatus(ur ? 'تصویر کاپی ہو رہی ہے…' : 'Copying invoice image…')
+    if (await shareImageViaNativeApp(file, text, digits)) {
+      setCopied(false)
+      setStatus(ur ? 'واٹس ایپ کھل رہا ہے — تصویر کے ساتھ رابطہ چنیں۔' : 'Opening WhatsApp — pick a contact to send the invoice picture.')
+      setSharing(false)
+      return
+    }
     const ok = await copyImageToClipboard(file)
     if (ok) {
       setCopied(true)

@@ -53,6 +53,39 @@ export function waWebUrl(digits: string, text: string): string {
   return digits ? `https://wa.me/${digits}?text=${encoded}` : `https://wa.me/?text=${encoded}`
 }
 
+export function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      const result = String(reader.result || '')
+      const comma = result.indexOf(',')
+      resolve(comma >= 0 ? result.slice(comma + 1) : result)
+    }
+    reader.onerror = () => reject(reader.error || new Error('Could not read image'))
+    reader.readAsDataURL(blob)
+  })
+}
+
+type NativeShareBridge = {
+  shareWhatsAppImage?: (base64Png: string, caption: string, phoneDigits: string) => string
+}
+
+/**
+ * Native Android wrapper bridge: attaches the real picture to WhatsApp directly
+ * (ACTION_SEND to com.whatsapp). Returns false in a normal browser/PWA.
+ */
+export async function shareImageViaNativeApp(blob: Blob, caption: string, digits: string): Promise<boolean> {
+  try {
+    const bridge = (window as unknown as { AndroidNative?: NativeShareBridge }).AndroidNative
+    if (!bridge || typeof bridge.shareWhatsAppImage !== 'function') return false
+    const base64 = await blobToBase64(blob)
+    const result = String(bridge.shareWhatsAppImage(base64, caption || '', digits || '') || '')
+    return result.toLowerCase().startsWith('ok')
+  } catch {
+    return false
+  }
+}
+
 /** Open a WhatsApp chat directly (to `digits` when given, otherwise the chat list). */
 export function openWhatsApp(digits: string, text: string): void {
   if (isMobileDevice()) {
