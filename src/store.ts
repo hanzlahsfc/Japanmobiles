@@ -75,6 +75,7 @@ interface State {
   addExpenseEntry: (input: { kind: ExpenseKind; amount: number; note?: string; at?: string }) => void
   deleteExpenseEntry: (billId: string) => void
   logBarcodes: (entries: Omit<BarcodeLogEntry, 'id' | 'at'>[]) => void
+  deleteBarcodeLog: (id: string) => void
   updateSettings: (patch: Partial<Settings>) => void
   importAll: (data: { products: Product[]; bills: Bill[]; barcodeLog?: BarcodeLogEntry[]; settings?: Partial<Settings>; billSeq?: number }) => void
   createUser: (name: string, pin: string, role?: ShopUser['role']) => Promise<ShopUser>
@@ -808,6 +809,9 @@ export const useStore = create<State>()(
           // keep the log bounded — newest first, cap at 500 records
           return { barcodeLog: [...logged.reverse(), ...s.barcodeLog].slice(0, 500) }
         }),
+
+      deleteBarcodeLog: (id) =>
+        set((s) => ({ barcodeLog: s.barcodeLog.filter((entry) => entry.id !== id) })),
 
       importAll: (data) =>
         set((s) => {

@@ -20,6 +20,7 @@ export default function LabelPrinter() {
   const products = useStore((s) => s.products)
   const barcodeLog = useStore((s) => s.barcodeLog)
   const deleteProduct = useStore((s) => s.deleteProduct)
+  const deleteBarcodeLog = useStore((s) => s.deleteBarcodeLog)
   const [query, setQuery] = useState('')
   const [picked, setPicked] = useState<Record<string, boolean>>({})
   const [copies, setCopies] = useState<Record<string, number>>({})
@@ -187,17 +188,17 @@ export default function LabelPrinter() {
               {'at' in item && item.at && (
                 <div className="mt-0.5 text-[11px] text-muted-foreground/90">{formatBillDate(item.at)}</div>
               )}
-              {saved && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (confirm(ur ? 'یہ بارکوڈ ہسٹری سے حذف کریں؟' : 'Delete this item from history?')) deleteProduct(item.id)
-                  }}
-                  className="mt-2 rounded-lg border border-border px-2.5 py-1 text-[11px] font-bold text-destructive"
-                >
-                  {t('delete')}
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => {
+                  if (!confirm(ur ? 'یہ بارکوڈ ہسٹری سے حذف کریں؟' : 'Delete this item from history?')) return
+                  if (saved) deleteProduct(item.id)
+                  else deleteBarcodeLog(item.id)
+                }}
+                className="mt-2 rounded-lg border border-border px-2.5 py-1 text-[11px] font-bold text-destructive"
+              >
+                {t('delete')}
+              </button>
             </div>
             <div className="grid gap-1 text-[11px] font-semibold text-muted-foreground justify-items-center">
               <label className="flex flex-col items-center gap-0.5">
