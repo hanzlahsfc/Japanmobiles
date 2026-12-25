@@ -1,6 +1,7 @@
 import { useEffect, useState, type RefObject } from 'react'
 import type { Bill, Settings } from '../types'
 import { unitLabel } from '../lib/bill'
+import { copyImageToClipboard, openWhatsApp } from '../lib/share'
 
 function waPhone(raw: string) {
   let digits = raw.replace(/\D/g, '')
@@ -47,6 +48,8 @@ export default function ReceiptShare({ paper, bill, settings }: {
   const [result, setResult] = useState<{ file: File | null; bill: Bill; settings: Settings } | null>(null)
   const [manual, setManual] = useState(false)
   const [sharing, setSharing] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const [status, setStatus] = useState('')
 
   useEffect(() => {
     const node = paper.current
@@ -96,20 +99,57 @@ export default function ReceiptShare({ paper, bill, settings }: {
     link.click()
     setTimeout(() => URL.revokeObjectURL(link.href), 60000)
   }
+
+  /** Front button: copy the invoice picture, then open WhatsApp directly. */
+  const sendPicWhatsApp = async () => {
+    if (!file || sharing) return
+    setSharing(true)
+    setManual(false)
+    setCopied(false)
+    setStatus(ur ? 'تصویر کاپی ہو رہی ہے…' : 'Copying invoice image…')
+    const ok = await copyImageToClipboard(file)
+    if (ok) {
+      setCopied(true)
+      setStatus(ur
+        ? 'تصویر کاپی ہو گئی — واٹس ایپ کھل رہا ہے۔ چیٹ والے خانے پر لانگ پریس کر کے پیسٹ کریں۔'
+        : 'Image copied — opening WhatsApp. Long-press the chat box and tap Paste.')
+    } else {
+      download()
+      setManual(true)
+      setStatus('')
+    }
+    await new Promise((r) => setTimeout(r, ok ? 600 : 0))
+    setSharing(false)
+    openWhatsApp(digits, text)
+  }
+
   return <div className="grid gap-3">
+    <button type="button" disabled={!ready || sharing} onClick={() => void sendPicWhatsApp()}
+      className="w-full py-3 rounded-xl text-white font-bold disabled:opacity-50 cursor-pointer"
+      style={{ background: '#25D366' }}>
+      {sharing ? '…' : ur ? 'واٹس ایپ پر تصویر بھیجیں' : 'Send invoice image on WhatsApp'}
+    </button>
+    {status && <p className="text-xs font-medium text-primary" role="status">{status}</p>}
+    {copied && !sharing && (
+      <p className="text-[11px] text-muted-foreground">
+        {ur
+          ? 'واٹس ایپ چیٹ کھلنے پر پیغام والے خانے پر لانگ پریس کریں اور پیسٹ دبائیں — انوائس کی تصویر منسلک ہو جائے گی۔'
+          : 'In WhatsApp, long-press the message box and tap Paste to attach the invoice image.'}
+      </p>
+    )}
     <a href={waHref}
-      className="block w-full py-3 rounded-xl bg-primary text-white text-center font-semibold">
-      {ur ? 'محفوظ کر کے واٹس ایپ پر بھیجیں' : 'Save & Send'}
+      className="block w-full py-3 rounded-xl border border-primary text-primary text-center font-semibold">
+      {ur ? 'واٹس ایپ پر ٹیکسٹ بھیجیں' : 'Send text on WhatsApp'}
     </a>
     {!digits && <p className="text-xs text-muted-foreground text-center">
       {ur ? 'گاہک کا واٹس ایپ نمبر انوائس میں لکھیں تاکہ سیدھا اسی کی چیٹ کھلے۔' : 'Add the customer\'s WhatsApp number on the invoice to open their chat directly.'}
     </p>}
     <button type="button" disabled={!ready || sharing} onClick={() => void share()}
-      className="w-full py-3 rounded-xl border border-primary text-primary font-semibold disabled:opacity-50">
-      {sharing ? '…' : ur ? 'انوائس تصویر شیئر کریں' : 'Share invoice image'}
+      className="w-full py-3 rounded-xl border border-border font-semibold text-muted-foreground disabled:opacity-50 cursor-pointer">
+      {sharing ? '…' : ur ? 'دوسرے ایپس میں شیئر کریں' : 'Share to other apps'}
     </button>
     {file && <button type="button" onClick={download}
-      className="w-full py-3 rounded-xl border border-border font-semibold">
+      className="w-full py-3 rounded-xl border border-border font-semibold cursor-pointer">
       {ur ? 'تصویر محفوظ کریں' : 'Save invoice image'}
     </button>}
     {manual && <div className="text-sm" role="status">

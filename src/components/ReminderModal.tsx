@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import type { Settings } from '../types'
 import ReminderCard from './ReminderCard'
 import { useBackButton } from '../lib/useBackButton'
+import { copyImageToClipboard, openWhatsApp } from '../lib/share'
 
 const SALUTATIONS = ['Dear Brother', 'Dear Sister', 'Dear Uncle', 'Dear Aunty'] as const
 type Salutation = typeof SALUTATIONS[number]
@@ -37,6 +38,7 @@ export default function ReminderModal({
   const [ready, setReady] = useState(false)
   const [sharing, setSharing] = useState(false)
   const [note, setNote] = useState('')
+  const [copied, setCopied] = useState(false)
   const [today] = useState(() => new Date())
   const [salutation, setSalutation] = useState<Salutation>('Dear Brother')
   const [displayName, setDisplayName] = useState(customerName)
@@ -113,6 +115,34 @@ export default function ReminderModal({
       if (isMobile) window.location.href = waHref
       else window.open(waHref, '_blank', 'noopener')
     }, 300)
+  }
+
+  /** Front button: copy the reminder picture, then open WhatsApp directly. */
+  const sendWhatsAppPic = async () => {
+    if (!file || sharing) {
+      if (!file) setNote(ur ? 'تصویر تیار نہیں ہو سکی۔' : 'The reminder picture could not be prepared.')
+      return
+    }
+    setSharing(true)
+    setNote('')
+    setCopied(false)
+    const ok = await copyImageToClipboard(file)
+    if (ok) {
+      setCopied(true)
+      setNote(ur
+        ? 'تصویر کاپی ہو گئی — واٹس ایپ کھل رہا ہے۔ چیٹ والے خانے پر لانگ پریس کر کے پیسٹ کریں۔'
+        : 'Image copied — opening WhatsApp. Long-press the chat box and tap Paste.')
+    } else {
+      const link = document.createElement('a')
+      link.href = URL.createObjectURL(file)
+      link.download = file.name
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(link.href), 60000)
+      setNote(ur ? 'تصویر محفوظ ہو گئی — واٹس ایپ میں منسلک کریں۔' : 'Image saved — attach it in the WhatsApp chat.')
+    }
+    await new Promise((r) => setTimeout(r, ok ? 600 : 0))
+    setSharing(false)
+    openWhatsApp(waPhone(phone), reminderText)
   }
 
   const sharePic = async () => {
@@ -224,25 +254,43 @@ export default function ReminderModal({
         </div>
 
         <div className="grid gap-3 mt-4">
-          <a
-            href={smsHref}
-            className="w-full py-3.5 rounded-xl bg-primary text-white font-semibold text-center cursor-pointer"
+          <button
+            type="button"
+            disabled={!ready || sharing}
+            onClick={() => void sendWhatsAppPic()}
+            className="w-full py-3.5 rounded-xl text-white font-bold text-center cursor-pointer disabled:opacity-50"
+            style={{ background: '#25D366' }}
           >
-            {ur ? 'میسجز پر ٹیکسٹ بھیجیں' : 'Send Reminder As Text'}
-          </a>
+            {sharing ? '…' : ur ? 'واٹس ایپ پر تصویر بھیجیں' : 'Send on WhatsApp'}
+          </button>
+          {note && <p className="text-xs text-muted-foreground" role="status">{note}</p>}
+          {copied && !sharing && (
+            <p className="text-[11px] text-muted-foreground">
+              {ur
+                ? 'واٹس ایپ میں پیغام والے خانے پر لانگ پریس کریں اور پیسٹ دبائیں — تصویر بینک تفصیل کے ساتھ منسلک ہو جائے گی۔'
+                : 'In WhatsApp, long-press the message box and tap Paste — the reminder picture attaches with the bank details.'}
+            </p>
+          )}
           <button
             type="button"
             disabled={!ready || sharing}
             onClick={() => void sharePic()}
-            className="w-full py-3.5 rounded-xl border border-primary text-primary font-semibold text-center cursor-pointer disabled:opacity-50"
+            className="w-full py-3.5 rounded-xl border border-border font-semibold text-center cursor-pointer disabled:opacity-50"
           >
-            {sharing ? '…' : ur ? 'تصویر بھیجیں' : 'Send Reminder As Pic'}
+            {sharing ? '…' : ur ? 'دوسرے ایپس میں تصویر شیئر کریں' : 'Share reminder picture to other apps'}
           </button>
+          <a
+            href={smsHref}
+            className="w-full py-3.5 rounded-xl border border-primary text-primary font-semibold text-center cursor-pointer"
+          >
+            {ur ? 'میسجز پر ٹیکسٹ بھیجیں' : 'Send Reminder As Text'}
+          </a>
         </div>
         <p className="mt-2 text-[11px] text-muted-foreground">
-          {ur ? 'Send Reminder As Pic dabane pe WhatsApp چنیں (نہ ملے تو More میں) پھر رابطہ چنیں — تصویر اور بینک تفصیل ساتھ جائیں گے۔' : 'Send Reminder As Pic opens the share sheet — pick WhatsApp (or More → WhatsApp), then the contact; the pic goes with the bank details.'}
+          {ur
+            ? 'واٹس ایپ والا بٹن تصویر کاپی کر کے سیدھا واٹس ایپ کھولتا ہے (چیٹ میں لانگ پریس → پیسٹ)۔ دوسرے ایپس والا بٹن شیئر شیٹ کھولتا ہے، اور ٹیکسٹ والا بٹن میسجز کھولتا ہے۔'
+            : 'The WhatsApp button copies the picture and opens WhatsApp directly (long-press → Paste). The other-apps button opens the share sheet, and the text button opens Messages.'}
         </p>
-        {note && <p className="mt-1 text-xs text-muted-foreground" role="status">{note}</p>}
       </div>
     </div>,
     document.body,
