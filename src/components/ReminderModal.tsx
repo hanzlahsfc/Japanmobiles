@@ -131,6 +131,24 @@ export default function ReminderModal({
       setSharing(false)
       return
     }
+    if (navigator.share && navigator.canShare?.({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], text: reminderText, title: 'Payment reminder' })
+        setNote(ur ? 'تصویر بھیج دی گئی۔' : 'Reminder picture sent.')
+      } catch (error) {
+        if (!(error instanceof DOMException && error.name === 'AbortError')) {
+          const link = document.createElement('a')
+          link.href = URL.createObjectURL(file)
+          link.download = file.name
+          link.click()
+          setTimeout(() => URL.revokeObjectURL(link.href), 60000)
+          setNote(ur ? 'تصویر محفوظ ہو گئی — واٹس ایپ میں منسلک کریں۔' : 'Image saved — attach it in the WhatsApp chat.')
+        }
+      } finally {
+        setSharing(false)
+      }
+      return
+    }
     const ok = await copyImageToClipboard(file)
     if (ok) {
       setCopied(true)

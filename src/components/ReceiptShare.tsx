@@ -113,6 +113,20 @@ export default function ReceiptShare({ paper, bill, settings }: {
       setSharing(false)
       return
     }
+    if (navigator.share && navigator.canShare?.({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], text, title: `Invoice #${bill.no}` })
+        setStatus(ur ? 'انوائس تصویر تیار ہے — واٹس ایپ منتخب کر کے بھیجیں۔' : 'Invoice picture ready — choose WhatsApp to send it.')
+      } catch (error) {
+        if (!(error instanceof DOMException && error.name === 'AbortError')) {
+          download()
+          setManual(true)
+        }
+      } finally {
+        setSharing(false)
+      }
+      return
+    }
     const ok = await copyImageToClipboard(file)
     if (ok) {
       setCopied(true)
